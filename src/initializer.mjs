@@ -126,11 +126,62 @@ function ensureGitignore(targetDir) {
   return { path: gitignorePath, updated: false };
 }
 
+const AGENT_GUIDE_PATH = join(__dirname, '..', 'AGENT_GUIDE.md');
+
+function renderProjectAgentsMd(spec) {
+  const name = spec.project.name;
+  const dbEngine = spec.project?.database?.engine ?? 'none';
+  const feEngine = spec.project?.frontend?.engine ?? 'none';
+  const pureMods = spec.project?.policy?.require_pure_modules ?? [];
+  const baseGuide = existsSync(AGENT_GUIDE_PATH) ? readFileSync(AGENT_GUIDE_PATH, 'utf8') : '';
+  return [
+    `# ${name} — Blood Builder Project Instructions`,
+    ``,
+    `This project is managed by **Blood Builder** (\`spec.json\` + \`spec.layout.json\`).`,
+    ``,
+    `- **Approval mode:** \`${spec.project.approval_mode}\``,
+    `- **Database:** \`${dbEngine}\``,
+    `- **Frontend:** \`${feEngine}\``,
+    `- **Pure modules:** ${pureMods.length ? pureMods.map((m) => `\`${m}\``).join(', ') : '_none_'}`,
+    `- **Allowed global effects:** ${(spec.project.allowed_global_effects ?? []).length ? spec.project.allowed_global_effects.map((e) => `\`${e}\``).join(', ') : '_none (pure)_'}`,
+    ``,
+    `## Quick Commands`,
+    `- Validate: \`blood-builder validate spec.json\``,
+    `- Codegen:  \`blood-builder codegen spec.json --out .\``,
+    `- Slice:    \`blood-builder slice spec.json --target <mod.fn_id> --out . --format md\``,
+    `- Patch:    \`blood-builder patch spec.json --diff patch.json --author agent:<name> --out .\``,
+    `- Verify:   \`blood-builder verify spec.json --out .\``,
+    `- Studio:   \`blood-builder serve spec.json --out . --port 4177\``,
+    `- MCP:      \`blood-builder mcp spec.json --out .\``,
+    ``,
+    `---`,
+    ``,
+    baseGuide.trim(),
+    ``
+  ].join('\n');
+}
+
+function writeProjectAgentFiles(targetDir, spec) {
+  const agentsPath = join(targetDir, 'AGENTS.md');
+  const claudePath = join(targetDir, 'CLAUDE.md');
+  const created = [];
+  if (!existsSync(agentsPath)) {
+    writeFileSync(agentsPath, renderProjectAgentsMd(spec), 'utf8');
+    created.push(agentsPath);
+  }
+  if (!existsSync(claudePath)) {
+    writeFileSync(claudePath, '@AGENTS.md\n', 'utf8');
+    created.push(claudePath);
+  }
+  return created;
+}
+
 /**
  * Initialize a new Blood AST Planner project directory with:
  * - spec.json (canonical minimal starter or order_pricing example)
  * - spec.layout.json (isolated node coordinates)
- * - .gitignore (ignores .ast-pending.json)
+ * - AGENTS.md & CLAUDE.md (verified Blood syntax & AST workflow rules for terminal agents)
+ * - .gitignore (ignores .ast-* runtime state)
  * - optional git init + initial snapshot
  * - optional initial codegen (package.blood, src/*.blood, src/*_tests.blood)
  */
@@ -195,6 +246,7 @@ export function initProject(targetDirArg = '.', options = {}) {
   writeFileSync(specPath, stringifyCanonical(spec), 'utf8');
   const savedLayout = saveLayout(layoutPath, layout);
   const gitignore = ensureGitignore(targetDir);
+  const agentFiles = writeProjectAgentFiles(targetDir, spec);
 
   let gitInitialized = false;
   const shouldInitGit = options.git !== false && options.backend !== 'history';
@@ -236,6 +288,7 @@ export function initProject(targetDirArg = '.', options = {}) {
     spec_path: specPath,
     layout_path: layoutPath,
     gitignore_path: gitignore.path,
+    agent_files: agentFiles,
     approval_mode: approvalMode,
     example: Boolean(options.example),
     git_initialized: gitInitialized,

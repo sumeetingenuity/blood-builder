@@ -544,6 +544,10 @@ describe('project initialization (init)', () => {
       assert.ok(existsSync(join(dir, '.gitignore')));
       assert.ok(existsSync(join(dir, 'package.blood')));
       assert.ok(existsSync(join(dir, 'src/core.blood')));
+      assert.ok(existsSync(join(dir, 'AGENTS.md')));
+      assert.ok(existsSync(join(dir, 'CLAUDE.md')));
+      assert.match(readFileSync(join(dir, 'AGENTS.md'), 'utf8'), /Verified Blood Syntax/);
+      assert.match(readFileSync(join(dir, 'CLAUDE.md'), 'utf8'), /@AGENTS\.md/);
       assert.match(readFileSync(join(dir, '.gitignore'), 'utf8'), /\.ast-pending\.json/);
 
       // Refuses overwrite without --force
