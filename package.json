@@ -1,9 +1,17 @@
 {
   "name": "blood-builder",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Visual AST Planner, Static Verifier, Code Generator, Git-Backed Versioning Engine, Build/Deploy Studio, and MCP/WebMCP Server for the Blood programming language.",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sumeetingenuity/blood-builder.git"
+  },
+  "homepage": "https://github.com/sumeetingenuity/blood-builder#readme",
+  "bugs": {
+    "url": "https://github.com/sumeetingenuity/blood-builder/issues"
+  },
   "keywords": [
     "blood",
     "blood-lang",
@@ -18,7 +26,7 @@
     "sqlite"
   ],
   "bin": {
-    "blood-builder": "./bin/blood-builder.mjs"
+    "blood-builder": "bin/blood-builder.mjs"
   },
   "files": [
     "bin/",
