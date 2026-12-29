@@ -60,6 +60,21 @@ blood-builder mcp      [<spec.json>] [--out <dir>]
 blood-builder serve    [<spec.json>] [--out <dir>] [--port 4177] [--host 127.0.0.1] [--token SECRET]
 ```
 
+## Token & Speed Benchmark
+
+Measured directly on a 3-module Blood Budget App (`budget`, `analytics`, `ledger`, 9 functions) using `blood-builder slice` (`~4 chars ≈ 1 token` estimate):
+
+| Context sent to an AI agent | Chars | Est. Tokens | Reduction |
+|---|---:|---:|---:|
+| Active `.blood` source only (4 files) | 6,504 | ~1,626 | baseline |
+| Active `.blood` source + tests (7 files) | 10,569 | ~2,643 | — |
+| Blood's full `SKILL.md` | 17,948 | ~4,487 | baseline |
+| Blood Builder `AGENT_GUIDE.md` | 7,120 | ~1,780 | **~60% smaller** |
+| **Average `blood-builder slice` (per fn)** | **1,320** | **~330** | **~80% smaller** vs src only (**~88%** vs src + tests) |
+| Smallest / largest slice | 876–1,791 | ~219–448 | **72–87% smaller** vs src only |
+
+Because a `slice` only bundles the target function, its referenced types, direct callee signatures (no bodies), invariants, and module policy, context size stays roughly **~250–600 tokens** even as the codebase grows to dozens of modules. *(Note: versus an agent already using `blood map` / `blood show`, real-world savings come mainly from bundling everything in one call and avoiding failed architecture/effect retries. For tiny 1-file scripts, direct `blood run` is faster.)*
+
 ## Connect AI Agents (MCP)
 
 ```json
