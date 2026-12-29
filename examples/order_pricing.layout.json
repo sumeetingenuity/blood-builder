@@ -1,0 +1,34 @@
+{
+  "layout_version": "1.0",
+  "nodes": {
+    "pricing.apply_discount": {
+      "x": 90,
+      "y": 240
+    },
+    "pricing.build_quote": {
+      "x": 380,
+      "y": 170
+    },
+    "pricing.compute_subtotal": {
+      "x": 90,
+      "y": 110
+    },
+    "sm:order_lifecycle": {
+      "x": 380,
+      "y": 300
+    },
+    "storage.load_snapshot": {
+      "x": 740,
+      "y": 250
+    },
+    "storage.save_quote": {
+      "x": 740,
+      "y": 115
+    }
+  },
+  "viewport": {
+    "x": 36,
+    "y": 30,
+    "zoom": 1
+  }
+}

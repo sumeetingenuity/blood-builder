@@ -1,0 +1,334 @@
+{
+  "modules": [
+    {
+      "allowed_effects": [],
+      "doc": "Pure order pricing rules with zero I/O or database access allowed.",
+      "functions": [
+        {
+          "depends_on": [],
+          "doc": "Calculate gross subtotal across all order lines in cents.",
+          "id": "compute_subtotal",
+          "impl_mode": "hole",
+          "invariants": [
+            "post: r >= 0"
+          ],
+          "is_pure": true,
+          "name": "compute_subtotal",
+          "needs": [],
+          "params": [
+            {
+              "mode": "borrow",
+              "name": "lines",
+              "type": "[OrderLine]"
+            }
+          ],
+          "returns": "u64",
+          "status": "approved",
+          "visibility": "pub"
+        },
+        {
+          "depends_on": [],
+          "doc": "Apply a basis-points discount safely without exceeding subtotal.",
+          "fails": [
+            "PricingError"
+          ],
+          "id": "apply_discount",
+          "impl_mode": "hole",
+          "invariants": [
+            "pre: bps <= 10_000",
+            "post: r <= subtotal_cents"
+          ],
+          "is_pure": true,
+          "name": "apply_discount",
+          "needs": [],
+          "params": [
+            {
+              "mode": "borrow",
+              "name": "subtotal_cents",
+              "type": "u64"
+            },
+            {
+              "mode": "borrow",
+              "name": "bps",
+              "type": "u64"
+            }
+          ],
+          "returns": "u64",
+          "status": "approved",
+          "visibility": "pub"
+        },
+        {
+          "depends_on": [
+            "pricing.apply_discount",
+            "pricing.compute_subtotal"
+          ],
+          "doc": "Compute final immutable Quote from order lines and discount rate.",
+          "fails": [
+            "PricingError"
+          ],
+          "id": "build_quote",
+          "impl_mode": "hole",
+          "invariants": [
+            "property: total_cents <= subtotal_cents"
+          ],
+          "is_pure": true,
+          "name": "build_quote",
+          "needs": [],
+          "params": [
+            {
+              "mode": "borrow",
+              "name": "lines",
+              "type": "[OrderLine]"
+            },
+            {
+              "mode": "borrow",
+              "name": "bps",
+              "type": "u64"
+            }
+          ],
+          "returns": "Quote",
+          "status": "planned",
+          "visibility": "pub"
+        }
+      ],
+      "id": "pricing",
+      "imports": [],
+      "namespace": "order_pricing.pricing",
+      "path": "src/pricing.blood",
+      "types": [
+        {
+          "derives": [
+            "Eq",
+            "Show"
+          ],
+          "doc": "A single line item in an order.",
+          "fields": [
+            {
+              "name": "sku",
+              "type": "str",
+              "visibility": "pub"
+            },
+            {
+              "default": "1",
+              "name": "qty",
+              "type": "u64",
+              "visibility": "pub"
+            },
+            {
+              "name": "unit_cents",
+              "type": "u64",
+              "visibility": "pub"
+            }
+          ],
+          "id": "order_line",
+          "kind": "struct",
+          "name": "OrderLine",
+          "visibility": "pub"
+        },
+        {
+          "derives": [
+            "Copy",
+            "Eq",
+            "Show"
+          ],
+          "doc": "Computed pricing breakdown returned by the pure pricing core.",
+          "fields": [
+            {
+              "name": "subtotal_cents",
+              "type": "u64",
+              "visibility": "pub"
+            },
+            {
+              "name": "discount_cents",
+              "type": "u64",
+              "visibility": "pub"
+            },
+            {
+              "name": "total_cents",
+              "type": "u64",
+              "visibility": "pub"
+            }
+          ],
+          "id": "quote",
+          "kind": "struct",
+          "name": "Quote",
+          "visibility": "pub"
+        },
+        {
+          "derives": [
+            "Copy",
+            "Eq",
+            "Show"
+          ],
+          "doc": "Domain failure variants for pure pricing logic.",
+          "id": "pricing_error",
+          "kind": "enum",
+          "name": "PricingError",
+          "variants": [
+            {
+              "name": "EmptyOrder"
+            },
+            {
+              "fields": [
+                {
+                  "name": "max_bps",
+                  "type": "u64"
+                }
+              ],
+              "name": "DiscountTooHigh"
+            }
+          ],
+          "visibility": "pub"
+        }
+      ]
+    },
+    {
+      "allowed_effects": [
+        "std.sys.Clock",
+        "std.sys.Fs"
+      ],
+      "doc": "Persistence adapter owning filesystem and clock side effects.",
+      "functions": [
+        {
+          "depends_on": [
+            "pricing.build_quote"
+          ],
+          "doc": "Compute a quote using the pure pricing core and persist it with a timestamp.",
+          "fails": [
+            "PricingError",
+            "std.sys.IoError"
+          ],
+          "id": "save_quote",
+          "impl_mode": "hole",
+          "invariants": [
+            "post: r.total_cents <= r.subtotal_cents"
+          ],
+          "is_pure": false,
+          "name": "save_quote",
+          "needs": [
+            "std.sys.Clock",
+            "std.sys.Fs"
+          ],
+          "params": [
+            {
+              "mode": "borrow",
+              "name": "order_id",
+              "type": "str"
+            },
+            {
+              "mode": "borrow",
+              "name": "lines",
+              "type": "[OrderLine]"
+            },
+            {
+              "mode": "borrow",
+              "name": "bps",
+              "type": "u64"
+            }
+          ],
+          "returns": "Quote",
+          "status": "planned",
+          "visibility": "pub"
+        },
+        {
+          "depends_on": [],
+          "doc": "Load a previously persisted quote snapshot from filesystem storage.",
+          "fails": [
+            "std.sys.IoError"
+          ],
+          "id": "load_snapshot",
+          "impl_mode": "hole",
+          "invariants": [],
+          "is_pure": false,
+          "name": "load_snapshot",
+          "needs": [
+            "std.sys.Fs"
+          ],
+          "params": [
+            {
+              "mode": "borrow",
+              "name": "path",
+              "type": "str"
+            }
+          ],
+          "returns": "str",
+          "status": "planned",
+          "visibility": "pub"
+        }
+      ],
+      "id": "storage",
+      "imports": [
+        "pricing"
+      ],
+      "namespace": "order_pricing.storage",
+      "path": "src/storage.blood",
+      "types": []
+    }
+  ],
+  "project": {
+    "allowed_global_effects": [
+      "std.sys.Clock",
+      "std.sys.Fs"
+    ],
+    "approval_mode": "manual",
+    "name": "order_pricing",
+    "policy": {
+      "forbid_effects": {
+        "pricing": [
+          "std.sys.Db",
+          "std.sys.Fs",
+          "std.sys.Net"
+        ]
+      },
+      "require_pure_modules": [
+        "pricing"
+      ]
+    }
+  },
+  "schema_version": "1.0",
+  "state_machines": [
+    {
+      "doc": "Lifecycle of an order quote through pricing and storage.",
+      "events": [
+        "Cancel",
+        "Pay",
+        "Price"
+      ],
+      "id": "order_lifecycle",
+      "initial": "Draft",
+      "invariants": [
+        "state: Paid orders cannot be cancelled"
+      ],
+      "module_id": "pricing",
+      "name": "OrderLifecycle",
+      "states": [
+        "Cancelled",
+        "Draft",
+        "Paid",
+        "Priced"
+      ],
+      "transitions": [
+        {
+          "event": "Cancel",
+          "from": "Draft",
+          "to": "Cancelled"
+        },
+        {
+          "event": "Price",
+          "from": "Draft",
+          "to": "Priced"
+        },
+        {
+          "event": "Cancel",
+          "from": "Priced",
+          "to": "Cancelled"
+        },
+        {
+          "event": "Pay",
+          "from": "Priced",
+          "to": "Paid"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "author": "agent:rogue-worker",
+  "summary": "Attempt illegal filesystem read inside pure pricing module",
+  "ops": [
+    {
+      "op": "update_function",
+      "module_id": "pricing",
+      "fn_id": "build_quote",
+      "changes": {
+        "needs": ["std.sys.Fs"],
+        "is_pure": false
+      }
+    }
+  ]
+}

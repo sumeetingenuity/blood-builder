@@ -1,0 +1,30 @@
+{
+  "author": "agent:planner",
+  "summary": "Add pure tax calculation helper to pricing module",
+  "ops": [
+    {
+      "op": "add_function",
+      "module_id": "pricing",
+      "function": {
+        "id": "compute_tax",
+        "name": "compute_tax",
+        "visibility": "pub",
+        "params": [
+          { "name": "amount_cents", "type": "u64" },
+          { "name": "tax_bps", "type": "u64" }
+        ],
+        "returns": "u64",
+        "doc": "Calculate tax in cents using basis points.",
+        "needs": [],
+        "depends_on": [],
+        "invariants": [
+          "pre: tax_bps <= 10_000",
+          "post: r <= amount_cents"
+        ],
+        "impl_mode": "hole",
+        "is_pure": true,
+        "status": "planned"
+      }
+    }
+  ]
+}

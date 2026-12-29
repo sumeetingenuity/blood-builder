@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blood Builder — Visual App Planner</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-mark" aria-hidden="true"></div>
+      <span class="brand-name">Blood Builder</span>
+      <select id="project-select" class="top-select" title="Switch active project"></select>
+      <button id="btn-new-project" class="btn btn-soft btn-sm" title="Create a new project or open an existing folder">+ New Project</button>
+      <span id="db-badge" class="chip chip-info hidden">Database</span>
+      <span id="fe-badge" class="chip chip-purple hidden">Web UI</span>
+    </div>
+
+    <div class="topbar-center">
+      <input id="search-input" class="search-input" placeholder="Find a screen, step, or table…" />
+      <div class="mode-switch" role="group" aria-label="Change approval mode">
+        <button id="btn-mode-manual" class="seg-btn" title="Review proposed changes before they apply">Ask First</button>
+        <button id="btn-mode-auto" class="seg-btn" title="Automatically apply valid changes">Auto-Apply</button>
+      </div>
+      <button id="btn-pending" class="btn btn-amber btn-sm hidden">
+        Review <span id="pending-count" class="count-pill">0</span>
+      </button>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="btn-packages" class="btn btn-ghost" title="Browse and add Blood packages/plugins">Plugins</button>
+      <button id="btn-add-module" class="btn btn-ghost" title="Add a logical section (module)">+ Section</button>
+      <button id="btn-add-fn" class="btn btn-ghost" title="Add a step (function)">+ Step</button>
+      <button id="btn-auto-layout" class="btn btn-ghost" title="Organize diagram neatly">Tidy</button>
+      <button id="btn-verify" class="btn btn-primary" title="Validate architecture and run checks">Check App</button>
+      <button id="btn-deploy" class="btn btn-ghost" title="Build binary, configure server & database">Ship</button>
+      <button id="btn-history" class="btn btn-ghost" title="View saved versions & undo changes">History</button>
+      <button id="btn-guide" class="btn btn-ghost" title="Connect AI agents (MCP / WebMCP)">AI</button>
+      <button id="btn-theme" class="icon-btn" title="Toggle light/dark theme">🌙</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="canvas-pane">
+      <div id="canvas-container" class="canvas-container">
+        <svg id="graph-svg" class="graph-svg" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arrow-dep" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"></path>
+            </marker>
+            <marker id="arrow-focus" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"></path>
+            </marker>
+            <pattern id="grid-pattern" width="24" height="24" patternUnits="userSpaceOnUse">
+              <circle cx="1.2" cy="1.2" r="1.2" class="grid-dot"></circle>
+            </pattern>
+          </defs>
+          <rect id="canvas-bg" x="-5000" y="-5000" width="10000" height="10000" fill="url(#grid-pattern)"></rect>
+          <g id="viewport">
+            <g id="layer-modules"></g>
+            <g id="layer-edges"></g>
+            <g id="layer-drag-edge"></g>
+            <g id="layer-nodes"></g>
+          </g>
+        </svg>
+
+        <div id="validation-banner" class="health-pill hidden"></div>
+        <div id="toast" class="toast hidden"></div>
+
+        <div class="canvas-hud">
+          <button id="btn-zoom-out" class="hud-btn" title="Zoom out">−</button>
+          <span id="zoom-label" class="hud-zoom">100%</span>
+          <button id="btn-zoom-in" class="hud-btn" title="Zoom in">+</button>
+          <button id="btn-zoom-fit" class="hud-btn" title="Reset view">Fit</button>
+          <button id="btn-clear-focus" class="hud-btn hidden">Show All</button>
+        </div>
+
+        <div class="legend">
+          <span class="leg"><i class="dot st-planned"></i>Planned</span>
+          <span class="leg"><i class="dot st-approved"></i>Ready</span>
+          <span class="leg"><i class="dot st-verified"></i>Passing</span>
+          <span class="leg"><i class="dot st-error"></i>Needs fix</span>
+          <span class="leg"><span class="line-safe"></span>Safe logic</span>
+          <span class="leg"><span class="line-cross"></span>Connects section</span>
+        </div>
+      </div>
+    </section>
+
+    <aside id="inspector" class="inspector">
+      <div class="inspector-header">
+        <div class="inspector-title">
+          <span id="insp-title">App Overview</span>
+          <span id="insp-subtitle" class="muted small">Click any card to see how it works</span>
+        </div>
+        <div class="inspector-tabs">
+          <button class="tab-btn active" data-tab="contract">Details</button>
+          <button class="tab-btn" data-tab="hole">Code</button>
+          <button class="tab-btn" data-tab="diagnostics">Checks</button>
+        </div>
+      </div>
+
+      <div id="tab-contract" class="inspector-body tab-panel active">
+        <div class="welcome-card">
+          <h4>How to read this map</h4>
+          <p class="small muted">Cards flow left-to-right: <strong>Web Screens → Core Logic → Storage &amp; Database → Plugins</strong>.</p>
+          <p class="small muted">Drag cards anywhere to organize them. Drag from a card's right dot to another card to connect them.</p>
+          <p class="small muted">Click any section header (<code>▾</code>) to fold it neatly when your app grows big.</p>
+        </div>
+      </div>
+
+      <div id="tab-hole" class="inspector-body tab-panel">
+        <div class="empty-state">Click any logic step on the map to view or edit its code safely.</div>
+      </div>
+
+      <div id="tab-diagnostics" class="inspector-body tab-panel">
+        <div id="global-diagnostics"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Slide-over Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
+  <aside id="drawer" class="drawer hidden">
+    <div class="drawer-header">
+      <h2 id="drawer-title">Panel</h2>
+      <button id="drawer-close" class="btn btn-ghost btn-sm">Done</button>
+    </div>
+    <div id="drawer-content" class="drawer-content"></div>
+  </aside>
+
+  <!-- Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">Create</h3>
+        <button id="modal-close" class="icon-btn">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  "name": "blood-builder",
+  "version": "1.0.0",
+  "description": "Visual AST Planner, Static Verifier, Code Generator, Git-Backed Versioning Engine, Build/Deploy Studio, and MCP/WebMCP Server for the Blood programming language.",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "blood",
+    "blood-lang",
+    "blood-builder",
+    "ast",
+    "visual-planner",
+    "verifier",
+    "codegen",
+    "mcp",
+    "webmcp",
+    "htmx",
+    "sqlite"
+  ],
+  "bin": {
+    "blood-builder": "./bin/blood-builder.mjs"
+  },
+  "files": [
+    "bin/",
+    "src/",
+    "web/",
+    "examples/",
+    "spec.schema.json",
+    "AGENT_GUIDE.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "start": "node ./bin/blood-builder.mjs serve examples/order_pricing.spec.json --port 4177",
+    "validate:example": "node ./bin/blood-builder.mjs validate examples/order_pricing.spec.json",
+    "pack:npm": "npm pack --pack-destination ./dist"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

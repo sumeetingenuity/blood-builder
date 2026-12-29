@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tgz
+.DS_Store
+.env
+.ast-pending.json
+.ast-leases.json
+.ast-audit.jsonl
+.ast-secrets.env
+.ast-artifacts/
+.ast-history/
+*.log

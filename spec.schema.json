@@ -1,0 +1,360 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://blood-lang.org/schemas/ast-planner/spec.schema.json",
+  "title": "Blood AST Planner Spec",
+  "description": "Structural-only architectural Spec AST for the Blood programming language. Visual node coordinates live strictly in the sibling spec.layout.json file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "project", "modules"],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "allowed_global_effects", "approval_mode", "policy"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$"
+        },
+        "allowed_global_effects": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "approval_mode": {
+          "type": "string",
+          "enum": ["manual", "auto"]
+        },
+        "database": { "$ref": "#/$defs/database_config" },
+        "frontend": { "$ref": "#/$defs/frontend_config" },
+        "deploy": { "$ref": "#/$defs/deploy_config" },
+        "policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "forbid_effects": {
+              "type": "object",
+              "description": "Map from module ID (or '*' wildcard) to forbidden effect names.",
+              "additionalProperties": {
+                "type": "array",
+                "items": { "type": "string", "minLength": 1 },
+                "uniqueItems": true
+              }
+            },
+            "require_pure_modules": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "uniqueItems": true
+            },
+            "allow_fn_cycles": {
+              "type": "boolean",
+              "description": "Allow mutually recursive function cycles within a module while keeping module DAGs strictly acyclic."
+            }
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "description": "First-party and external Blood package dependencies emitted into package.blood.",
+      "items": { "$ref": "#/$defs/dependency" }
+    },
+    "tables": {
+      "type": "array",
+      "description": "Relational database tables used to generate @derive(sql.Row) structs and SQL migrations.",
+      "items": { "$ref": "#/$defs/table_def" }
+    },
+    "pages": {
+      "type": "array",
+      "description": "Frontend pages/routes (e.g. HTMX + Alpine.js partials, static pages, or Blood ui.web views).",
+      "items": { "$ref": "#/$defs/page_def" }
+    },
+    "jobs": {
+      "type": "array",
+      "description": "Cron schedules and background worker jobs (uses pkg/schedule or systemd timers).",
+      "items": { "$ref": "#/$defs/job_def" }
+    },
+    "modules": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/module" }
+    },
+    "state_machines": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/state_machine" }
+    }
+  },
+  "$defs": {
+    "database_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine"],
+      "properties": {
+        "engine": { "type": "string", "enum": ["none", "sqlite", "postgres"] },
+        "path": { "type": "string", "minLength": 1 },
+        "migrations_dir": { "type": "string", "minLength": 1 },
+        "env_var": { "type": "string", "minLength": 1 }
+      }
+    },
+    "frontend_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine"],
+      "properties": {
+        "engine": { "type": "string", "enum": ["none", "htmx_alpine", "static", "ui_web"] },
+        "public_dir": { "type": "string", "minLength": 1 },
+        "title": { "type": "string" }
+      }
+    },
+    "page_def": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "route", "title"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "route": { "type": "string", "minLength": 1 },
+        "title": { "type": "string", "minLength": 1 },
+        "method": { "type": "string", "enum": ["GET", "POST", "PUT", "DELETE"] },
+        "handler_fn": { "type": "string" },
+        "kind": { "type": "string", "enum": ["page", "fragment", "asset"] },
+        "doc": { "type": "string" }
+      }
+    },
+    "job_def": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "schedule", "handler_fn"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "schedule": { "type": "string", "minLength": 1, "description": "Cron expression (e.g. '0 * * * *') or systemd OnCalendar value." },
+        "handler_fn": { "type": "string", "minLength": 1 },
+        "mode": { "type": "string", "enum": ["cron", "worker", "systemd_timer"] },
+        "max_retries": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "max_concurrency": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "doc": { "type": "string" }
+      }
+    },
+    "deploy_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "domain": { "type": "string" },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "route_prefix": { "type": "string" },
+        "health_path": { "type": "string" },
+        "target": { "type": "string" },
+        "opt": { "type": "string", "enum": ["0", "1", "2", "3", "s", "z"] },
+        "user": { "type": "string" },
+        "memory_max": { "type": "string" }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "source"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]*$" },
+        "source": { "type": "string", "enum": [".Blood", ".Path", ".Git"] },
+        "path": { "type": "string" },
+        "hot_reload": { "type": "boolean" },
+        "state_type": { "type": "string" },
+        "url": { "type": "string" },
+        "rev": { "type": "string" },
+        "tag": { "type": "string" },
+        "caps": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        },
+        "test_only": { "type": "boolean" },
+        "grants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["via", "caps"],
+            "properties": {
+              "via": { "type": "array", "items": { "type": "string", "minLength": 1 }, "minItems": 1 },
+              "caps": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true }
+            }
+          }
+        },
+        "doc": { "type": "string" }
+      }
+    },
+    "table_def": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "columns"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$" },
+        "module_id": { "type": "string", "minLength": 1 },
+        "row_type": { "type": "string", "pattern": "^[A-Z][a-zA-Z0-9_]*$" },
+        "doc": { "type": "string" },
+        "columns": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "type": { "type": "string", "enum": ["INTEGER", "TEXT", "REAL", "BLOB", "BOOLEAN"] },
+              "primary_key": { "type": "boolean" },
+              "nullable": { "type": "boolean" },
+              "unique": { "type": "boolean" },
+              "default": { "type": "string" },
+              "references": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
+    "module": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "path", "allowed_effects", "imports", "types", "functions"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$" },
+        "path": { "type": "string", "minLength": 1 },
+        "namespace": { "type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_.]*$" },
+        "doc": { "type": "string" },
+        "allowed_effects": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "imports": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "types": { "type": "array", "items": { "$ref": "#/$defs/type_def" } },
+        "functions": { "type": "array", "items": { "$ref": "#/$defs/function_def" } }
+      }
+    },
+    "type_def": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "kind"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "pattern": "^[A-Z][a-zA-Z0-9_]*$" },
+        "kind": { "type": "string", "enum": ["struct", "enum"] },
+        "visibility": { "type": "string", "enum": ["pub", "priv"] },
+        "derives": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "doc": { "type": "string" },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "type"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "type": { "type": "string", "minLength": 1 },
+              "default": { "type": "string" },
+              "visibility": { "type": "string", "enum": ["pub", "priv"] }
+            }
+          }
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "payload": { "type": "string" },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "type"],
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1 },
+                    "type": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "param": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "minLength": 1 },
+        "mode": { "type": "string", "enum": ["borrow", "mut", "move"] }
+      }
+    },
+    "invariant": {
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "expr"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["pre", "post", "state", "property"] },
+            "expr": { "type": "string", "minLength": 1 },
+            "doc": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "function_def": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "params", "returns", "doc", "needs", "depends_on", "invariants", "impl_mode", "is_pure", "status"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "pattern": "^[a-zA-Z_][a-zA-Z0-9_.]*$" },
+        "visibility": { "type": "string", "enum": ["pub", "priv"] },
+        "params": { "type": "array", "items": { "$ref": "#/$defs/param" } },
+        "returns": { "type": "string", "minLength": 1 },
+        "doc": { "type": "string" },
+        "needs": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "fails": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "depends_on": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "invariants": { "type": "array", "items": { "$ref": "#/$defs/invariant" } },
+        "impl_mode": { "type": "string", "enum": ["hole", "external"] },
+        "is_pure": { "type": "boolean" },
+        "max_concurrency": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "status": { "type": "string", "enum": ["planned", "awaiting_approval", "approved", "filling", "verifying", "verified", "error"] }
+      }
+    },
+    "state_machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "initial", "states", "events", "transitions"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "module_id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "doc": { "type": "string" },
+        "initial": { "type": "string", "minLength": 1 },
+        "states": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "events": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
+        "transitions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["from", "event", "to"],
+            "properties": {
+              "from": { "type": "string", "minLength": 1 },
+              "event": { "type": "string", "minLength": 1 },
+              "to": { "type": "string", "minLength": 1 },
+              "guard": { "type": "string" }
+            }
+          }
+        },
+        "invariants": { "type": "array", "items": { "$ref": "#/$defs/invariant" } }
+      }
+    }
+  }
+}
