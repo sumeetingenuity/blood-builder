@@ -1,42 +1,64 @@
 # Blood Builder
 
-A standalone, zero-dependency **Visual AST Planner, Static Verifier, Code Generator, Git-Backed Versioning Engine, Build/Deploy Studio, and MCP/WebMCP Server** for the [Blood](https://github.com/anomalyco/blood) programming language.
+[![npm version](https://img.shields.io/npm/v/blood-builder?color=ef4444)](https://www.npmjs.com/package/blood-builder)
+[![CI](https://github.com/sumeetingenuity/blood-builder/actions/workflows/ci.yml/badge.svg)](https://github.com/sumeetingenuity/blood-builder/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-34d399.svg)](LICENSE)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-38bdf8.svg)](package.json)
 
-## Features
+A standalone, zero-dependency **Visual AST Planner, Static Effect Verifier, Code Generator, Git-Backed Versioning Studio, Build/Deploy Manager, and MCP/WebMCP Server** for the [Blood](https://github.com/anomalyco/blood) programming language.
 
-- **Visual Workflow Studio (Light & Dark themes)** — design screens (`HTMX + Alpine.js` / `Static` / `ui.web`), pure & effectful Blood modules, `needs { ... }` effect boundaries, state machines, SQL tables (`bsqlite` / `pg`), cron/background jobs, and plugins on an interactive drag-and-connect canvas.
-- **Strict Layout Separation** — `spec.json` stores canonical sorted-key architecture only; visual `{ x, y }` coordinates and collapsed state live strictly in `spec.layout.json`.
-- **Static Architectural Verifier** — catches schema errors, unresolved types/callees, DAG cycles (with optional `policy.allow_fn_cycles`), effect leaks, forbidden capabilities, purity violations, transitive effect mismatches, and incomplete state machines *before* codegen.
-- **Direct Blood `v0.0.26` Codegen** — emits `package.blood` (with `deps`, `test_deps`, `caps`, `grants`), qualified cross-module types, `needs { ... }` / `fails { ... }` / `requires` / `ensures`, `@derive(sql.Row)` structs, SQL migrations (`migrations/0001_init.sql`), `provide { ... }` mock scaffolds (`MemFs`, `Clock.Fixed`, `sql.sqlite.Memory`, `Tasks.Deterministic`), and HTMX + Alpine starter pages while preserving code inside `@blood-planner:begin-body` / `end-body` markers verbatim.
-- **Native Git Versioning + `.ast-history/` Fallback** — path-scoped commits, branch switching, semantic graph diffs, and non-destructive rollbacks.
-- **Multi-Project Workspace & Agent Coordination** — manage multiple Blood projects in one Studio instance, auto-create folders via `+ New Project`, enforce optimistic concurrency (`base_rev` → `409 Conflict`), hole leases, append-only audit logs, untracked `.ast-secrets.env` (`0600`), and optional `--token` bearer auth for remote VPS access.
-- **Build & Deploy (`systemd` + `nginx`)** — serialized `blood build` queue (native, size-optimized `--opt s|z`, WebAssembly, and hot-reload `--emit dylib --state-type --export-rt`), checksummed artifact ledger, and generated `systemd` `.service` + `.timer`, `nginx` (with `/static/` offload), and SQLite backup script.
-- **Built-in Blood Package Browser** — search and add official offline Blood packages (`blood pkg search`) synced with `spec.json`.
-- **MCP (stdio) & WebMCP (HTTP / Browser)** — 17 shared tools accessible via `blood-builder mcp`, `GET /api/mcp/tools`, `POST /api/mcp/call`, and `navigator.modelContext`.
+![Blood Builder demo — visual AST canvas, marker-preserved code, effect leak blocker, semantic diff review cards, Git history, and token benchmark](https://raw.githubusercontent.com/sumeetingenuity/blood-builder/main/assets/demo.gif)
 
-## Install
+## Quickstart
 
-Requires **Node.js >= 20** (zero npm dependencies). Optionally install [Blood](https://blood-lang.org) for live `blood check` / `blood test` / `blood build`.
+Requires **Node.js >= 20** (zero npm dependencies).
 
 ```sh
-# From npm (once published)
-npm install -g blood-builder
-
-# Or locally from this repo
-npm link
+# Initialize a new Blood project and launch the Visual Studio
+npx blood-builder init my_app --name my_app && npx blood-builder serve my_app/spec.json --out my_app --port 4177
 ```
 
-## Quick Start
+Or install globally:
 
 ```sh
-# 1. Initialize a new Blood project
-blood-builder init my_app --name my_app
+npm install -g blood-builder
+```
 
-# 2. Launch the Visual Studio
-blood-builder serve my_app/spec.json --out my_app --port 4177
+## Why Developers Use It
 
-# Or run in multi-project mode with bearer token protection (for a VPS behind nginx TLS)
-blood-builder serve --host 127.0.0.1 --port 4177 --token "$BLOOD_PLANNER_TOKEN"
+- **Visual Studio (Light & Dark)** — design screens (`HTMX + Alpine.js` / `Static` / `ui.web`), pure & effectful Blood modules, `needs { ... }` effect boundaries, state machines, SQL tables (`bsqlite` / `pg`), cron/background jobs, and plugins on an interactive drag-and-connect canvas.
+- **Strict Layout Separation** — `spec.json` stores canonical sorted-key architecture only; visual `{ x, y }` coordinates live strictly in `spec.layout.json`, so dragging cards never dirties Git diffs.
+- **Static Architectural Verifier** — catches schema errors, unresolved types/callees, DAG cycles (with optional `policy.allow_fn_cycles`), forbidden capabilities, purity violations, transitive effect mismatches, and incomplete state machines *before* codegen.
+- **Direct Blood `v0.0.26` Codegen** — emits `package.blood` (`deps`, `test_deps`, `caps`, `grants`), qualified cross-module types, `needs { ... }` / `fails { ... }` / `requires` / `ensures`, `@derive(sql.Row)` structs, SQL migrations, `provide { ... }` mock scaffolds (`MemFs`, `Clock.Fixed`, `sql.sqlite.Memory`, `Tasks.Deterministic`), and HTMX + Alpine starter pages while preserving code inside `@blood-planner:begin-body` / `end-body` markers verbatim.
+- **Ask First & Auto-Apply Reviews + Git History** — queue AI agent patches behind semantic diff cards before committing; native Git commits, branch switching, semantic graph diffs, and non-destructive rollbacks (with `.ast-history/` fallback outside Git repos).
+- **Build & Deploy (`systemd` + `nginx`)** — serialized `blood build` queue (native, `--opt s|z`, `wasm32-unknown`, hot-reload `--emit dylib`), checksummed artifact ledger, and generated `systemd` `.service`/`.timer`, `nginx` (`/static/` offload), and SQLite backup configs.
+- **17 Built-in MCP / WebMCP Tools** — wire up Claude, Codex, Cursor, or browser agents via `blood-builder mcp`, `GET /api/mcp/tools`, `POST /api/mcp/call`, and `navigator.modelContext`.
+
+## Measured Token Benchmark
+
+Measured directly on a 3-module Blood Budget App (`budget`, `analytics`, `ledger`, 9 functions) using `blood-builder slice` (`~4 chars ≈ 1 token` estimate):
+
+| Context sent to an AI agent | Chars | Est. Tokens | Reduction |
+|---|---:|---:|---:|
+| Active `.blood` source only (4 files) | 6,504 | ~1,626 | baseline |
+| Active `.blood` source + tests (7 files) | 10,569 | ~2,643 | — |
+| Blood's full `SKILL.md` | 17,948 | ~4,487 | baseline |
+| Blood Builder `AGENT_GUIDE.md` | 7,120 | ~1,780 | **~60% smaller** |
+| **Average `blood-builder slice` (per fn)** | **1,320** | **~330** | **~80% smaller** vs src only (**~88%** vs src + tests) |
+
+*(Vs an agent already using `blood map` / `blood show`, the main win is bundling contract + referenced types + callee signatures + invariants + module policy in one call and avoiding failed effect/architecture retries. For tiny 1-file scripts, direct `blood run` is faster.)*
+
+## Connect AI Agents (MCP)
+
+```json
+{
+  "mcpServers": {
+    "blood-builder": {
+      "command": "blood-builder",
+      "args": ["mcp"]
+    }
+  }
+}
 ```
 
 ## CLI Reference
@@ -60,47 +82,18 @@ blood-builder mcp      [<spec.json>] [--out <dir>]
 blood-builder serve    [<spec.json>] [--out <dir>] [--port 4177] [--host 127.0.0.1] [--token SECRET]
 ```
 
-## Token & Speed Benchmark
+## Security & Provenance
 
-Measured directly on a 3-module Blood Budget App (`budget`, `analytics`, `ledger`, 9 functions) using `blood-builder slice` (`~4 chars ≈ 1 token` estimate):
+- **Zero runtime npm dependencies** — inspect the full source in [`src/`](src/) and [`bin/blood-builder.mjs`](bin/blood-builder.mjs).
+- **CI & verifiable publishing** — tests run on Node 20 & 22 via [`.github/workflows/ci.yml`](.github/workflows/ci.yml), and tagged releases (`v*`) publish via [`.github/workflows/publish.yml`](.github/workflows/publish.yml) using `npm publish --provenance --access public`.
+- **Untracked local secrets** — `.ast-secrets.env` (`0600`) and optional `--token` bearer auth for remote VPS access behind TLS.
 
-| Context sent to an AI agent | Chars | Est. Tokens | Reduction |
-|---|---:|---:|---:|
-| Active `.blood` source only (4 files) | 6,504 | ~1,626 | baseline |
-| Active `.blood` source + tests (7 files) | 10,569 | ~2,643 | — |
-| Blood's full `SKILL.md` | 17,948 | ~4,487 | baseline |
-| Blood Builder `AGENT_GUIDE.md` | 7,120 | ~1,780 | **~60% smaller** |
-| **Average `blood-builder slice` (per fn)** | **1,320** | **~330** | **~80% smaller** vs src only (**~88%** vs src + tests) |
-| Smallest / largest slice | 876–1,791 | ~219–448 | **72–87% smaller** vs src only |
-
-Because a `slice` only bundles the target function, its referenced types, direct callee signatures (no bodies), invariants, and module policy, context size stays roughly **~250–600 tokens** even as the codebase grows to dozens of modules. *(Note: versus an agent already using `blood map` / `blood show`, real-world savings come mainly from bundling everything in one call and avoiding failed architecture/effect retries. For tiny 1-file scripts, direct `blood run` is faster.)*
-
-## Connect AI Agents (MCP)
-
-```json
-{
-  "mcpServers": {
-    "blood-builder": {
-      "command": "blood-builder",
-      "args": ["mcp"]
-    }
-  }
-}
-```
-
-HTTP/browser agents can inspect `GET /api/agent/guide` and `GET /api/mcp/tools`, and invoke tools via `POST /api/mcp/call`.
-
-## Development & Publishing to npm
+## Development
 
 ```sh
-# Run test suite (30 tests, ~700 ms)
-npm test
-
-# Build publishable tarball into ./dist
-npm run pack:npm
-
-# Publish to npm (when logged in via `npm login`)
-npm publish
+npm test                  # 30 tests (~700 ms)
+npm run validate:example  # Validate bundled order_pricing spec
+npm run pack:npm          # Build publishable tarball into ./dist
 ```
 
 ## License
