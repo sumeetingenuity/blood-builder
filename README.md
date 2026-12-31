@@ -33,7 +33,7 @@ npm install -g blood-builder
 - **Ask First & Auto-Apply Reviews + Git History** — queue AI agent patches behind semantic diff cards before committing; native Git commits, branch switching, semantic graph diffs, and non-destructive rollbacks (with `.ast-history/` fallback outside Git repos).
 - **Multi-Language Targets (`blood` | `go` | `rust`)** — Blood `v0.0.26` is the default first-class target. Opt in via `--lang go` or `--lang rust` (or the `+ New Project` modal dropdown) for `go.mod` / `Cargo.toml` codegen, marker-preserved bodies, pure-module I/O leak guards, curated offline library/crate catalogs, `go vet`/`go test` & `cargo check`/`cargo test` verification, and cross-OS target builds (`linux`, `darwin`, `windows`, `wasm32`).
 - **Build & Deploy (`systemd` + `nginx`)** — serialized build queue (native, `--opt s|z`, `wasm32-unknown`, hot-reload `--emit dylib`), checksummed artifact ledger, and generated `systemd` `.service`/`.timer`, `nginx` (`/static/` offload), and SQLite backup configs.
-- **17 Built-in MCP / WebMCP Tools** — wire up Claude, Codex, Cursor, or browser agents via `blood-builder mcp`, `GET /api/mcp/tools`, `POST /api/mcp/call`, and `navigator.modelContext`.
+- **18 Built-in MCP / WebMCP Tools** — wire up Claude, Codex, Cursor, or browser agents via `blood-builder mcp`, `GET /api/mcp/tools`, `POST /api/mcp/call`, and `navigator.modelContext` (including `port_project`).
 
 ## Measured Token Benchmark
 
@@ -79,6 +79,7 @@ blood-builder rollback <rev> [--spec <spec.json>] [--out <dir>]
 blood-builder verify   <spec.json> --out <dir> [--target <mod.fn_id>] [--wasm]
 blood-builder build    <spec.json> --out <dir> [--target linux-x64|wasm32-unknown] [--emit exe|dylib|ir] [--opt s|z|3]
 blood-builder deploy   <spec.json> --out <dir> [--port 8080] [--domain app.example.com]
+blood-builder port     <spec.json> --to <blood|go|rust> --out <new_dir> [--src <old_dir>] [--json]
 blood-builder mcp      [<spec.json>] [--out <dir>]
 blood-builder serve    [<spec.json>] [--out <dir>] [--port 4177] [--host 127.0.0.1] [--token SECRET]
 ```

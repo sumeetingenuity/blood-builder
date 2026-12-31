@@ -10,6 +10,7 @@ import { listHistory, diffRevisions, rollbackToRevision } from './versioning.mjs
 import { verifySpec, submitHoleBody } from './verifier.mjs';
 import { acquireLease, releaseLease, listLeases, appendAudit } from './coordination.mjs';
 import { buildProject, generateDeployConfigs, probeToolchain, listArtifacts } from './builder.mjs';
+import { portProject } from './porter.mjs';
 import { specDigest } from './canonical.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -179,6 +180,20 @@ export const MCP_TOOLS = [
         port: { type: 'integer' },
         domain: { type: 'string' },
         dry_run: { type: 'boolean' }
+      }
+    }
+  },
+  {
+    name: 'port_project',
+    description: 'Deterministically port a project spec and scaffold the full target-language skeleton (blood, go, or rust) plus a bottom-up agent translation queue (port_queue.json & PORT_PLAN.md).',
+    inputSchema: {
+      type: 'object',
+      required: ['to_language', 'out_dir'],
+      properties: {
+        project_id: { type: 'string' },
+        to_language: { type: 'string', enum: ['blood', 'go', 'rust'] },
+        out_dir: { type: 'string', description: 'Output directory for the ported project.' },
+        src_dir: { type: 'string', description: 'Optional source directory to extract existing marker bodies from.' }
       }
     }
   },
@@ -360,6 +375,17 @@ export async function invokeMcpTool(workspace, toolName, args = {}, hooks = {}) 
         domain: args.domain,
         dryRun: Boolean(args.dry_run)
       });
+    }
+
+    case 'port_project': {
+      const proj = resolveProject(workspace, args.project_id);
+      const res = portProject(proj.spec_path, {
+        toLanguage: args.to_language,
+        outDir: args.out_dir,
+        srcDir: args.src_dir ?? proj.out_dir
+      });
+      appendAudit(proj.spec_path, { action: 'mcp_port', author: 'agent:mcp', to_language: args.to_language, out_dir: args.out_dir });
+      return res;
     }
 
     case 'get_history': {

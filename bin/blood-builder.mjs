@@ -13,6 +13,7 @@ import { initProject } from '../src/initializer.mjs';
 import { WorkspaceManager, registerProject } from '../src/workspace.mjs';
 import { buildProject, generateDeployConfigs, probeToolchain } from '../src/builder.mjs';
 import { startMcpStdioServer } from '../src/mcp.mjs';
+import { portProject } from '../src/porter.mjs';
 import { startServer } from '../src/server.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -78,6 +79,7 @@ Usage:
   blood-builder hole     <spec.json> --out <dir> --target <mod.fn_id> --file <body.blood> [--no-verify] [--json]
   blood-builder build    <spec.json> --out <dir> [--target linux-x64|wasm32-unknown] [--emit exe|ir|dylib|cdylib] [--opt s|z|3] [--dev] [--json]
   blood-builder deploy   <spec.json> --out <dir> [--port 8080] [--domain app.local] [--dry-run] [--json]
+  blood-builder port     <spec.json> --to <blood|go|rust> --out <new_dir> [--src <old_dir>] [--json]
   blood-builder mcp      [<spec.json>] [--out <dir>] [--registry <file>]
   blood-builder serve    [<spec.json>] [--out <dir>] [--port 4177] [--host 127.0.0.1] [--token SECRET] [--backend auto|git|history]
   blood-builder guide    [--json]
@@ -394,6 +396,28 @@ async function main() {
         : `Build ${res.stage}: ${res.reason ?? res.stderr ?? 'failed'}`;
       printOut(res, asJson, text);
       if (!res.ok) process.exitCode = 1;
+      break;
+    }
+
+    case 'port': {
+      const specPath = positionals[1];
+      if (!specPath || !flags.to) {
+        throw new Error('Usage: blood-builder port <spec.json> --to <blood|go|rust> --out <new_dir> [--src <old_dir>] [--json]');
+      }
+      const res = portProject(specPath, {
+        toLanguage: flags.to,
+        outDir: flags.out,
+        srcDir: flags.src
+      });
+      const text = [
+        `Ported "${res.project}" skeleton: ${res.from_language} -> ${res.to_language}`,
+        `  out_dir:    ${res.out_dir}`,
+        `  generated:  ${res.files_generated} file(s)`,
+        `  queue:      ${res.functions_to_port} function(s) (pure leaves first)`,
+        `  plan:       ${res.plan_md_path}`,
+        `  queue json: ${res.queue_path}`
+      ].join('\n');
+      printOut(res, asJson, text);
       break;
     }
 
