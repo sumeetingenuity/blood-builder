@@ -14,6 +14,7 @@ import { WorkspaceManager, registerProject } from '../src/workspace.mjs';
 import { buildProject, generateDeployConfigs, probeToolchain } from '../src/builder.mjs';
 import { startMcpStdioServer } from '../src/mcp.mjs';
 import { portProject } from '../src/porter.mjs';
+import { importProject } from '../src/importer.mjs';
 import { startServer } from '../src/server.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -80,6 +81,7 @@ Usage:
   blood-builder build    <spec.json> --out <dir> [--target linux-x64|wasm32-unknown] [--emit exe|ir|dylib|cdylib] [--opt s|z|3] [--dev] [--json]
   blood-builder deploy   <spec.json> --out <dir> [--port 8080] [--domain app.local] [--dry-run] [--json]
   blood-builder port     <spec.json> --to <blood|go|rust> --out <new_dir> [--src <old_dir>] [--json]
+  blood-builder import   <src_dir> [--out <map_dir>] [--scope internal] [--max-fns 12] [--all-fns] [--json]
   blood-builder mcp      [<spec.json>] [--out <dir>] [--registry <file>]
   blood-builder serve    [<spec.json>] [--out <dir>] [--port 4177] [--host 127.0.0.1] [--token SECRET] [--backend auto|git|history]
   blood-builder guide    [--json]
@@ -396,6 +398,32 @@ async function main() {
         : `Build ${res.stage}: ${res.reason ?? res.stderr ?? 'failed'}`;
       printOut(res, asJson, text);
       if (!res.ok) process.exitCode = 1;
+      break;
+    }
+
+    case 'import': {
+      const srcDir = positionals[1];
+      if (!srcDir) {
+        throw new Error('Usage: blood-builder import <src_dir> [--out <map_dir>] [--scope internal] [--max-fns 12] [--all-fns] [--json]');
+      }
+      const res = importProject(srcDir, {
+        outDir: flags.out,
+        scope: flags.scope,
+        name: flags.name,
+        maxFnsPerMod: flags['max-fns'] ? Number(flags['max-fns']) : 12,
+        exportedOnly: !flags['all-fns']
+      });
+      const text = [
+        `Imported "${res.project}" (${res.language}) from ${res.src_dir} [scope: ${res.scope}]`,
+        `  modules:    ${res.module_count} (${res.pure_module_count} pure, ${res.effectful_module_count} effectful)`,
+        `  functions:  ${res.function_count}`,
+        `  spec:       ${res.spec_path}`,
+        `  layout:     ${res.layout_path}`,
+        '',
+        'Visualize it:',
+        `  blood-builder serve ${res.spec_path} --out ${res.out_dir} --port 4177`
+      ].join('\n');
+      printOut(res, asJson, text);
       break;
     }
 

@@ -11,6 +11,7 @@ import { verifySpec, submitHoleBody } from './verifier.mjs';
 import { acquireLease, releaseLease, listLeases, appendAudit } from './coordination.mjs';
 import { buildProject, generateDeployConfigs, probeToolchain, listArtifacts } from './builder.mjs';
 import { portProject } from './porter.mjs';
+import { importProject } from './importer.mjs';
 import { specDigest } from './canonical.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -180,6 +181,51 @@ export const MCP_TOOLS = [
         port: { type: 'integer' },
         domain: { type: 'string' },
         dry_run: { type: 'boolean' }
+      }
+    }
+  },
+  {
+    name: 'add_zone',
+    description: 'Add or update a macro architecture zone/layer (client, gateway, pure, service, data, jobs, external, infra) on the interactive canvas.',
+    inputSchema: {
+      type: 'object',
+      required: ['id', 'name', 'kind'],
+      properties: {
+        project_id: { type: 'string' },
+        id: { type: 'string' },
+        name: { type: 'string' },
+        kind: { type: 'string', enum: ['client', 'gateway', 'pure', 'service', 'data', 'jobs', 'external', 'infra'] },
+        doc: { type: 'string' },
+        module_ids: { type: 'array', items: { type: 'string' } },
+        depends_on: { type: 'array', items: { type: 'string' } }
+      }
+    }
+  },
+  {
+    name: 'assign_to_zone',
+    description: 'Assign a module, table, page, or job to a macro architecture zone.',
+    inputSchema: {
+      type: 'object',
+      required: ['zone_id', 'member_id'],
+      properties: {
+        project_id: { type: 'string' },
+        zone_id: { type: 'string' },
+        member_id: { type: 'string' },
+        member_type: { type: 'string', enum: ['module', 'table', 'page', 'job'] }
+      }
+    }
+  },
+  {
+    name: 'import_project',
+    description: 'Read-only scan of an existing Go, Rust, or Blood project into canonical spec.json + auto-laid-out spec.layout.json for visualization, effect auditing, and slicing.',
+    inputSchema: {
+      type: 'object',
+      required: ['src_dir'],
+      properties: {
+        src_dir: { type: 'string', description: 'Path to existing Go, Rust, or Blood project directory.' },
+        out_dir: { type: 'string', description: 'Output directory for spec.json and spec.layout.json.' },
+        scope: { type: 'string', description: 'Subdirectory to scan (defaults to internal if present).' },
+        max_fns_per_mod: { type: 'integer', description: 'Max functions per module (default 12).' }
       }
     }
   },
@@ -374,6 +420,42 @@ export async function invokeMcpTool(workspace, toolName, args = {}, hooks = {}) 
         port: args.port,
         domain: args.domain,
         dryRun: Boolean(args.dry_run)
+      });
+    }
+
+    case 'add_zone': {
+      const proj = resolveProject(workspace, args.project_id);
+      const res = submitPatch(
+        proj.spec_path,
+        {
+          summary: `Add zone ${args.name}`,
+          ops: [{ op: 'add_zone', zone: { id: args.id, name: args.name, kind: args.kind, doc: args.doc, module_ids: args.module_ids ?? [], depends_on: args.depends_on ?? [] } }]
+        },
+        { author: 'agent:mcp', outDir: proj.out_dir, backend: proj.backend }
+      );
+      onMutate(proj.id, { reason: 'add_zone', zone_id: args.id });
+      return res;
+    }
+
+    case 'assign_to_zone': {
+      const proj = resolveProject(workspace, args.project_id);
+      const res = submitPatch(
+        proj.spec_path,
+        {
+          summary: `Assign ${args.member_id} to zone ${args.zone_id}`,
+          ops: [{ op: 'assign_to_zone', zone_id: args.zone_id, member_id: args.member_id, member_type: args.member_type ?? 'module' }]
+        },
+        { author: 'agent:mcp', outDir: proj.out_dir, backend: proj.backend }
+      );
+      onMutate(proj.id, { reason: 'assign_to_zone', zone_id: args.zone_id });
+      return res;
+    }
+
+    case 'import_project': {
+      return importProject(args.src_dir, {
+        outDir: args.out_dir,
+        scope: args.scope,
+        maxFnsPerMod: args.max_fns_per_mod
       });
     }
 

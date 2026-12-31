@@ -255,8 +255,11 @@ export function renderModuleGo(spec, mod, existingBodies = new Map()) {
   }
 
   // Types (structs & enums)
+  const declaredTypeNames = new Set();
   for (const t of mod.types ?? []) {
     const goName = t.visibility === 'priv' ? toCamel(t.name) : toPascal(t.name);
+    if (declaredTypeNames.has(goName)) continue;
+    declaredTypeNames.add(goName);
     if (t.doc) lines.push(`// ${t.doc}`);
     if (t.kind === 'enum') {
       lines.push(`type ${goName} string`);
@@ -272,10 +275,14 @@ export function renderModuleGo(spec, mod, existingBodies = new Map()) {
       }
     } else {
       lines.push(`type ${goName} struct {`);
+      const seenFields = new Set();
       for (const f of t.fields ?? []) {
         const fName = f.visibility === 'priv' ? toCamel(f.name) : toPascal(f.name);
-        const fType = mapGoType(f.type, mod.id, typeSetByMod, typeOwners);
-        lines.push(`\t${fName} ${fType} \`json:"${sanitizeIdent(f.name).toLowerCase()}"\``);
+        if (!fName || seenFields.has(fName)) continue;
+        seenFields.add(fName);
+        const fType = mapGoType(f.type, mod.id, typeSetByMod, typeOwners) || 'any';
+        const tag = f.visibility === 'priv' ? '' : ` \`json:"${sanitizeIdent(f.name).toLowerCase()}"\``;
+        lines.push(`\t${fName} ${fType}${tag}`);
       }
       lines.push('}');
       lines.push('');
@@ -284,11 +291,18 @@ export function renderModuleGo(spec, mod, existingBodies = new Map()) {
 
   // Functions
   const usedQids = new Set();
+  const usedFuncNames = new Set(declaredTypeNames);
   for (const fn of mod.functions ?? []) {
     const qid = qualifiedFnId(mod.id, fn.id);
     usedQids.add(qid);
-    const fnName = goFuncName(fn);
-    const params = (fn.params ?? []).map((p) => `${toCamel(p.name)} ${mapGoType(p.type, mod.id, typeSetByMod, typeOwners)}`);
+    let fnName = goFuncName(fn);
+    if (usedFuncNames.has(fnName)) fnName = `${fnName}Fn`;
+    usedFuncNames.add(fnName);
+    const params = (fn.params ?? []).map((p, idx) => {
+      const pName = toCamel(p.name) || `arg${idx}`;
+      const pType = mapGoType(p.type, mod.id, typeSetByMod, typeOwners) || 'any';
+      return `${pName} ${pType}`;
+    });
     const rawRet = mapGoType(fn.returns, mod.id, typeSetByMod, typeOwners);
     const hasErr = Array.isArray(fn.fails) && fn.fails.length > 0;
     let retSig = '';

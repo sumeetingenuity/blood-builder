@@ -91,6 +91,19 @@ export function canonicalizeSpec(spec) {
       .sort(compareById);
   }
 
+  if (Array.isArray(copy.zones)) {
+    copy.zones = copy.zones
+      .map((z) => ({
+        ...z,
+        ...(Array.isArray(z.module_ids) ? { module_ids: uniqueSortedStrings(z.module_ids) } : {}),
+        ...(Array.isArray(z.table_ids) ? { table_ids: uniqueSortedStrings(z.table_ids) } : {}),
+        ...(Array.isArray(z.page_ids) ? { page_ids: uniqueSortedStrings(z.page_ids) } : {}),
+        ...(Array.isArray(z.job_ids) ? { job_ids: uniqueSortedStrings(z.job_ids) } : {}),
+        ...(Array.isArray(z.depends_on) ? { depends_on: uniqueSortedStrings(z.depends_on) } : {})
+      }))
+      .sort(compareById);
+  }
+
   if (Array.isArray(copy.modules)) {
     copy.modules = copy.modules.map((mod) => {
       const m = { ...mod };

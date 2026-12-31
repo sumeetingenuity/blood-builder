@@ -131,6 +131,63 @@ export function applyPatchOps(spec, patch) {
         next.jobs = next.jobs.filter((j) => j.id !== (op.job_id ?? op.id));
         break;
       }
+      case 'add_zone': {
+        const z = op.zone;
+        if (!z?.id || !z?.name || !z?.kind) throw new Error('add_zone requires zone.id, zone.name, and zone.kind');
+        next.zones = Array.isArray(next.zones) ? next.zones.filter((x) => x.id !== z.id) : [];
+        next.zones.push({
+          module_ids: [],
+          table_ids: [],
+          page_ids: [],
+          job_ids: [],
+          depends_on: [],
+          ...z
+        });
+        break;
+      }
+      case 'update_zone': {
+        const zid = op.zone_id ?? op.id;
+        next.zones = Array.isArray(next.zones) ? next.zones : [];
+        const target = next.zones.find((x) => x.id === zid);
+        if (!target) throw new Error(`Zone "${zid}" not found.`);
+        Object.assign(target, op.changes ?? {});
+        break;
+      }
+      case 'remove_zone': {
+        const zid = op.zone_id ?? op.id;
+        next.zones = (Array.isArray(next.zones) ? next.zones : []).filter((x) => x.id !== zid);
+        for (const z of next.zones) {
+          if (Array.isArray(z.depends_on)) z.depends_on = z.depends_on.filter((d) => d !== zid);
+        }
+        break;
+      }
+      case 'assign_to_zone': {
+        const zid = op.zone_id;
+        const field = op.member_type === 'table' ? 'table_ids'
+          : op.member_type === 'page' ? 'page_ids'
+            : op.member_type === 'job' ? 'job_ids'
+              : 'module_ids';
+        const memberId = op.member_id;
+        if (!zid || !memberId) throw new Error('assign_to_zone requires zone_id and member_id');
+        next.zones = Array.isArray(next.zones) ? next.zones : [];
+        for (const z of next.zones) {
+          if (Array.isArray(z[field])) z[field] = z[field].filter((id) => id !== memberId);
+        }
+        const target = next.zones.find((x) => x.id === zid);
+        if (!target) throw new Error(`Zone "${zid}" not found.`);
+        target[field] = [...new Set([...(target[field] ?? []), memberId])];
+        break;
+      }
+      case 'connect_zones': {
+        const fromId = op.from_zone_id;
+        const toId = op.to_zone_id;
+        if (!fromId || !toId || fromId === toId) throw new Error('connect_zones requires distinct from_zone_id and to_zone_id');
+        next.zones = Array.isArray(next.zones) ? next.zones : [];
+        const src = next.zones.find((x) => x.id === fromId);
+        if (!src) throw new Error(`Zone "${fromId}" not found.`);
+        src.depends_on = [...new Set([...(src.depends_on ?? []), toId])];
+        break;
+      }
       case 'set_deploy': {
         next.project.deploy = { ...(next.project.deploy ?? {}), ...(op.deploy ?? {}) };
         break;

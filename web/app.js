@@ -31,6 +31,10 @@
     branch: null,
     toolchain: null,
     searchQuery: '',
+    scale: 'micro',
+    activeZoneId: null,
+    selectedZoneId: null,
+    lastVerify: null,
     selectedNodeId: null,
     draggingNode: null,
     panning: null,
@@ -102,10 +106,13 @@
   }
   function qidOf(modId, fnId) { return fnId.includes('.') ? fnId : `${modId}.${fnId}`; }
   function screenToWorld(cx, cy) {
-    const r = svg.getBoundingClientRect(), vp = state.layout.viewport;
+    const r = svg.getBoundingClientRect();
+    const vp = state.layout?.viewport ?? { x: 32, y: 24, zoom: 0.94 };
     return { x: (cx - r.left - vp.x) / vp.zoom, y: (cy - r.top - vp.y) / vp.zoom };
   }
   function applyViewport() {
+    if (!state.layout) state.layout = { nodes: {}, collapsed_modules: [], viewport: { x: 32, y: 24, zoom: 0.94 } };
+    if (!state.layout.viewport) state.layout.viewport = { x: 32, y: 24, zoom: 0.94 };
     const vp = state.layout.viewport;
     viewportG.setAttribute('transform', `translate(${vp.x}, ${vp.y}) scale(${vp.zoom})`);
     $('zoom-label').textContent = `${Math.round(vp.zoom * 100)}%`;
@@ -137,7 +144,15 @@
       state.baseRev = data.base_rev;
       state.spec = data.spec;
       state.validation = data.validation;
-      state.layout = { ...data.layout, collapsed_modules: Array.isArray(data.layout?.collapsed_modules) ? data.layout.collapsed_modules : [] };
+      const rawLayout = data.layout ?? {};
+      state.layout = {
+        ...rawLayout,
+        nodes: rawLayout.nodes && typeof rawLayout.nodes === 'object' ? rawLayout.nodes : {},
+        viewport: rawLayout.viewport && typeof rawLayout.viewport.x === 'number'
+          ? rawLayout.viewport
+          : { x: 32, y: 24, zoom: 0.94 },
+        collapsed_modules: Array.isArray(rawLayout.collapsed_modules) ? rawLayout.collapsed_modules : []
+      };
       state.pending = data.pending ?? [];
       state.leases = data.leases ?? {};
       state.branch = data.branch;
@@ -208,23 +223,158 @@
     return !state.searchQuery || String(text ?? '').toLowerCase().includes(state.searchQuery);
   }
 
+  function renderScaleControls() {
+    $('btn-scale-macro').className = `seg-btn${state.scale === 'macro' ? ' active-manual' : ''}`;
+    $('btn-scale-micro').className = `seg-btn${state.scale === 'micro' ? ' active-manual' : ''}`;
+    const bc = $('canvas-breadcrumb');
+    if (state.scale === 'macro') {
+      bc.classList.remove('hidden');
+      bc.innerHTML = `<strong style="color:#f8fafc">System</strong> <span style="color:#64748b">• Macro Architecture (drag zones, double-click to drill in)</span>`;
+    } else if (state.activeZoneId) {
+      const { zones } = window.BloodMacro.getEffectiveZones(state.spec);
+      const z = zones.find((x) => x.id === state.activeZoneId);
+      bc.classList.remove('hidden');
+      bc.innerHTML = `<a href="#" id="bc-system" style="color:#60a5fa;text-decoration:none;font-weight:700">System</a> <span style="color:#64748b">›</span> <strong style="color:#f8fafc">${esc(z?.name || state.activeZoneId)}</strong> <a href="#" id="bc-all" style="margin-left:10px;color:#94a3b8;text-decoration:none;font-size:11.5px">(show all)</a>`;
+      $('bc-system').onclick = (ev) => { ev.preventDefault(); state.scale = 'macro'; state.activeZoneId = null; renderGraph(); };
+      $('bc-all').onclick = (ev) => { ev.preventDefault(); state.activeZoneId = null; renderGraph(); };
+    } else {
+      bc.classList.add('hidden');
+    }
+  }
+
+  function renderZoneInspector(zone, inferred) {
+    $('insp-title').textContent = zone.name;
+    $('insp-subtitle').textContent = `Macro Zone • ${zone.kind}${inferred ? ' (auto-grouped)' : ''}`;
+    const allMods = (state.spec.modules ?? []).map((m) => m.id);
+    const allZones = window.BloodMacro.getEffectiveZones(state.spec).zones;
+    const assigned = new Set(zone.module_ids ?? []);
+    const deps = new Set(zone.depends_on ?? []);
+    $('tab-contract').innerHTML = `
+      <div class="card">
+        <p class="small muted" style="margin-bottom:10px">${esc(zone.doc || 'Architectural service layer grouping related modules, tables, pages & jobs.')}</p>
+        <div class="row" style="gap:8px;margin-bottom:10px">
+          <button class="btn btn-primary btn-sm" id="zi-drill">Drill into Micro View →</button>
+          ${inferred ? `<button class="btn btn-soft btn-sm" id="zi-commit">Save Zones to spec.json</button>` : `<button class="btn btn-danger btn-sm" id="zi-delete">Delete Zone</button>`}
+        </div>
+      </div>
+      <div class="card">
+        <h4>Assigned Modules (${assigned.size})</h4>
+        ${allMods.length === 0 ? '<p class="small muted">No modules yet.</p>' : allMods.map((mid) => `
+          <label style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;cursor:pointer">
+            <input type="checkbox" class="zi-mod" value="${esc(mid)}" ${assigned.has(mid) ? 'checked' : ''} ${inferred ? 'disabled' : ''} style="width:auto" />
+            <code>${esc(mid)}</code>
+          </label>`).join('')}
+      </div>
+      <div class="card">
+        <h4>Connects To (${deps.size})</h4>
+        ${allZones.filter((z) => z.id !== zone.id).map((z) => `
+          <label style="display:flex;align-items:center;gap:8px;padding:4px 0;font-size:13px;cursor:pointer">
+            <input type="checkbox" class="zi-dep" value="${esc(z.id)}" ${deps.has(z.id) ? 'checked' : ''} ${inferred ? 'disabled' : ''} style="width:auto" />
+            <span>${esc(z.name)}</span>
+          </label>`).join('')}
+      </div>
+    `;
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'contract'));
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-contract'));
+    $('zi-drill').onclick = () => { state.activeZoneId = zone.id; state.scale = 'micro'; renderGraph(); };
+    if ($('zi-commit')) {
+      $('zi-commit').onclick = () => submitUiPatch('Initialize macro architecture zones', allZones.map((z) => ({ op: 'add_zone', zone: z })));
+    }
+    if ($('zi-delete')) {
+      $('zi-delete').onclick = async () => { await submitUiPatch(`Remove zone ${zone.name}`, [{ op: 'remove_zone', zone_id: zone.id }]); state.selectedZoneId = null; renderGraph(); };
+    }
+    if (!inferred) {
+      document.querySelectorAll('.zi-mod').forEach((cb) => cb.onchange = async () => {
+        if (cb.checked) {
+          await submitUiPatch(`Assign ${cb.value} to ${zone.name}`, [{ op: 'assign_to_zone', zone_id: zone.id, member_id: cb.value, member_type: 'module' }]);
+        } else {
+          const nextIds = (zone.module_ids ?? []).filter((id) => id !== cb.value);
+          await submitUiPatch(`Unassign ${cb.value} from ${zone.name}`, [{ op: 'update_zone', zone_id: zone.id, changes: { module_ids: nextIds } }]);
+        }
+      });
+      document.querySelectorAll('.zi-dep').forEach((cb) => cb.onchange = async () => {
+        const nextDeps = cb.checked
+          ? [...new Set([...(zone.depends_on ?? []), cb.value])]
+          : (zone.depends_on ?? []).filter((id) => id !== cb.value);
+        await submitUiPatch(`Update ${zone.name} connections`, [{ op: 'update_zone', zone_id: zone.id, changes: { depends_on: nextDeps } }]);
+      });
+    }
+  }
+
+  function openAddZoneModal() {
+    openModal('Add Macro Architecture Zone', `
+      <div class="form-field"><label>Zone Name</label><input id="az-name" placeholder="API Gateway" /></div>
+      <div class="form-field"><label>Layer Kind</label>
+        <select id="az-kind">
+          <option value="client">Client / Entry</option>
+          <option value="gateway">API Gateway</option>
+          <option value="pure">Pure Core (zero I/O)</option>
+          <option value="service" selected>Services / Effectful Adapters</option>
+          <option value="data">Data & Storage</option>
+          <option value="jobs">Jobs & Timers</option>
+          <option value="external">External / Third-Party</option>
+          <option value="infra">Infrastructure / Ops</option>
+        </select>
+      </div>
+      <div class="form-field"><label>Description</label><input id="az-doc" placeholder="Handles auth, routing, and rate limiting." /></div>
+      <button id="az-create" class="btn btn-primary" style="width:100%">Add Zone</button>
+    `);
+    $('az-create').onclick = async () => {
+      const name = $('az-name').value.trim();
+      if (!name) return toast('Zone name is required.', true);
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'zone';
+      await submitUiPatch(`Add zone ${name}`, [{ op: 'add_zone', zone: { id, name, kind: $('az-kind').value, doc: $('az-doc').value.trim(), module_ids: [], table_ids: [], page_ids: [], job_ids: [], depends_on: [] } }]);
+      state.scale = 'macro';
+      closeModal();
+      renderGraph();
+    };
+  }
+
   function renderGraph() {
     if (!state.spec) return;
+    renderScaleControls();
     applyViewport();
     layerModules.innerHTML = ''; layerEdges.innerHTML = ''; layerNodes.innerHTML = '';
 
+    if (state.scale === 'macro' && window.BloodMacro) {
+      window.BloodMacro.renderMacroCanvas({
+        spec: state.spec,
+        layout: state.layout,
+        layerModules, layerEdges, layerNodes,
+        selectedZoneId: state.selectedZoneId,
+        onSelectZone: (zone, inferred) => { state.selectedZoneId = zone.id; renderZoneInspector(zone, inferred); renderGraph(); },
+        onDrillZone: (zone) => { state.activeZoneId = zone.id; state.scale = 'micro'; state.selectedNodeId = null; renderGraph(); },
+        onSaveLayout: () => scheduleSaveLayout(),
+        onCommitZones: async (zones) => {
+          await submitUiPatch('Initialize editable macro zones', zones.map((z) => ({ op: 'add_zone', zone: z })));
+          renderGraph();
+        }
+      });
+      return;
+    }
+
     const collapsed = new Set(state.layout.collapsed_modules ?? []);
+    const activeZone = state.activeZoneId
+      ? (window.BloodMacro?.getEffectiveZones(state.spec).zones ?? []).find((z) => z.id === state.activeZoneId)
+      : null;
+    const zModFilter = activeZone ? new Set(activeZone.module_ids ?? []) : null;
+    const zPageFilter = activeZone ? new Set(activeZone.page_ids ?? []) : null;
+    const zTableFilter = activeZone ? new Set(activeZone.table_ids ?? []) : null;
+    const zJobFilter = activeZone ? new Set(activeZone.job_ids ?? []) : null;
+    const zShowDeps = !activeZone || activeZone.kind === 'external';
     const focusSet = computeFocusSet(state.selectedNodeId);
     const posMap = new Map();
 
     // Frontend screens & cron jobs (left column)
     let pageY = 90;
     for (const pg of state.spec.pages ?? []) {
+      if (zPageFilter && !zPageFilter.has(pg.id)) continue;
       const pid = `page:${pg.id}`;
       posMap.set(pid, { ...(state.layout.nodes[pid] ?? { x: 40, y: pageY }), w: NODE_W, h: PAGE_H, modId: '__pages__' });
       pageY += 108;
     }
     for (const jb of state.spec.jobs ?? []) {
+      if (zJobFilter && !zJobFilter.has(jb.id)) continue;
       const jid = `job:${jb.id}`;
       posMap.set(jid, { ...(state.layout.nodes[jid] ?? { x: 40, y: pageY }), w: NODE_W, h: PAGE_H, modId: '__jobs__' });
       pageY += 108;
@@ -232,6 +382,7 @@
 
     // Module groups
     for (const mod of state.spec.modules ?? []) {
+      if (zModFilter && !zModFilter.has(mod.id)) continue;
       const isCollapsed = collapsed.has(mod.id);
       const pts = [];
       for (const fn of mod.functions ?? []) {
@@ -287,14 +438,17 @@
     // Detached tables & external packages
     let sideY = 90;
     for (const tbl of (state.spec.tables ?? []).filter((t) => !t.module_id)) {
+      if (zTableFilter && !zTableFilter.has(tbl.id)) continue;
       const tid = `tbl:${tbl.id}`;
       posMap.set(tid, { ...(state.layout.nodes[tid] ?? { x: 980, y: sideY }), w: NODE_W, h: TBL_H, modId: '__db__' });
       sideY += 108;
     }
-    for (const dep of state.spec.dependencies ?? []) {
-      const did = `dep:${dep.name}`;
-      posMap.set(did, { ...(state.layout.nodes[did] ?? { x: 980, y: sideY }), w: NODE_W, h: DEP_H, modId: '__deps__' });
-      sideY += 100;
+    if (zShowDeps) {
+      for (const dep of state.spec.dependencies ?? []) {
+        const did = `dep:${dep.name}`;
+        posMap.set(did, { ...(state.layout.nodes[did] ?? { x: 980, y: sideY }), w: NODE_W, h: DEP_H, modId: '__deps__' });
+        sideY += 100;
+      }
     }
 
     // Edges (function dependencies + page -> handler links)
@@ -339,6 +493,7 @@
 
     // Draw Page nodes
     for (const pg of state.spec.pages ?? []) {
+      if (zPageFilter && !zPageFilter.has(pg.id)) continue;
       const pid = `page:${pg.id}`, pos = posMap.get(pid);
       const dim = (focusSet && !focusSet.has(pid)) || !matchesSearch(`${pg.title} ${pg.route}`);
       const g = svgEl('g', { class: `node-group${state.selectedNodeId === pid ? ' selected' : ''}${dim ? ' dimmed' : ''}`, transform: `translate(${pos.x},${pos.y})`, 'data-id': pid });
@@ -353,6 +508,7 @@
 
     // Draw Cron / Background Job nodes
     for (const jb of state.spec.jobs ?? []) {
+      if (zJobFilter && !zJobFilter.has(jb.id)) continue;
       const jid = `job:${jb.id}`, pos = posMap.get(jid);
       const dim = (focusSet && !focusSet.has(jid)) || !matchesSearch(`${jb.name} ${jb.schedule}`);
       const g = svgEl('g', { class: `node-group${state.selectedNodeId === jid ? ' selected' : ''}${dim ? ' dimmed' : ''}`, transform: `translate(${pos.x},${pos.y})`, 'data-id': jid });
@@ -367,6 +523,7 @@
 
     // Draw Function nodes
     for (const mod of state.spec.modules ?? []) {
+      if (zModFilter && !zModFilter.has(mod.id)) continue;
       if (collapsed.has(mod.id)) continue;
       for (const fn of mod.functions ?? []) {
         const qid = qidOf(mod.id, fn.id), pos = posMap.get(qid);
@@ -402,6 +559,7 @@
 
     // State machines
     for (const sm of state.spec.state_machines ?? []) {
+      if (zModFilter && sm.module_id && !zModFilter.has(sm.module_id)) continue;
       if (sm.module_id && collapsed.has(sm.module_id)) continue;
       const sid = `sm:${sm.id}`, pos = posMap.get(sid);
       const dim = !matchesSearch(`${sm.id} ${sm.name}`);
@@ -417,6 +575,11 @@
 
     // DB Tables
     for (const tbl of state.spec.tables ?? []) {
+      if (activeZone) {
+        const inMod = tbl.module_id && zModFilter.has(tbl.module_id);
+        const inTbl = zTableFilter.has(tbl.id);
+        if (!inMod && !inTbl) continue;
+      }
       if (tbl.module_id && collapsed.has(tbl.module_id)) continue;
       const tid = `tbl:${tbl.id}`, pos = posMap.get(tid);
       const g = svgEl('g', { class: `node-group boundary${state.selectedNodeId === tid ? ' selected' : ''}`, transform: `translate(${pos.x},${pos.y})`, 'data-id': tid });
@@ -429,7 +592,7 @@
     }
 
     // External Plugins/Packages
-    for (const dep of state.spec.dependencies ?? []) {
+    if (zShowDeps) for (const dep of state.spec.dependencies ?? []) {
       const did = `dep:${dep.name}`, pos = posMap.get(did);
       const g = svgEl('g', { class: `node-group boundary${state.selectedNodeId === did ? ' selected' : ''}`, transform: `translate(${pos.x},${pos.y})`, 'data-id': did });
       g.appendChild(svgEl('rect', { x: 0, y: 0, width: NODE_W, height: DEP_H, rx: 12, class: 'node-card' }));
@@ -580,9 +743,18 @@
   }
 
   function renderGlobalDiagnostics() {
-    const diags = state.validation?.diagnostics ?? [];
-    $('global-diagnostics').innerHTML = diags.length
-      ? diags.map((d) => `<div class="diag-item ${d.severity === 'warning' ? 'warning' : ''}"><strong>${esc(d.severity === 'warning' ? 'Suggestion' : 'Needs fix')}</strong><div style="margin-top:2px">${esc(d.message)}</div></div>`).join('')
+    const staticDiags = state.validation?.diagnostics ?? [];
+    const verifyDiags = (state.lastVerify && !state.lastVerify.ok ? (state.lastVerify.diagnostics ?? []) : []);
+    const items = [];
+    for (const d of staticDiags) {
+      items.push(`<div class="diag-item ${d.severity === 'warning' ? 'warning' : ''}"><strong>${esc(d.severity === 'warning' ? 'Suggestion' : 'Needs fix')}</strong><div style="margin-top:2px">${esc(d.message)}</div></div>`);
+    }
+    for (const d of verifyDiags) {
+      const title = state.lastVerify?.stage ? `Check failed (${state.lastVerify.stage})` : 'Needs fix';
+      items.push(`<div class="diag-item"><strong>${esc(title)}</strong><pre class="code-block" style="margin-top:6px;white-space:pre-wrap;font-size:11.5px;">${esc(d.message || JSON.stringify(d))}</pre></div>`);
+    }
+    $('global-diagnostics').innerHTML = items.length
+      ? items.join('')
       : '<div class="welcome-card"><span class="chip chip-green">All clear</span><p class="small muted" style="margin:8px 0 0">No cycles, permission leaks, or broken connections.</p></div>';
   }
 
@@ -596,8 +768,13 @@
 
   async function verifyNode(target = null) {
     const { data } = await api(pUrl('/api/verify'), { method: 'POST', body: JSON.stringify({ target }) });
-    toast(data.ok ? 'All checks passed!' : 'Found issues — open Checks tab.', !data.ok);
+    state.lastVerify = data;
+    toast(data.ok ? 'All checks passed!' : `Found issues (${data.stage || 'verify'}) — opened Checks tab.`, !data.ok);
     await loadAll();
+    if (!data.ok) {
+      document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === 'diagnostics'));
+      document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-diagnostics'));
+    }
   }
 
   function openDrawer(title, html) { $('drawer-title').textContent = title; $('drawer-content').innerHTML = html; $('drawer-backdrop').classList.remove('hidden'); $('drawer').classList.remove('hidden'); }
@@ -931,7 +1108,18 @@
   $('btn-guide').onclick = openGuideDrawer;
   $('btn-add-module').onclick = openAddModuleModal;
   $('btn-add-fn').onclick = openAddFunctionModal;
-  $('btn-auto-layout').onclick = async () => { const { data } = await api(pUrl('/api/layout/auto'), { method: 'POST', body: '{}' }); state.layout = data.layout; renderGraph(); toast('Diagram tidied!'); };
+  $('btn-auto-layout').onclick = async () => {
+    const { data } = await api(pUrl('/api/layout/auto'), { method: 'POST', body: '{}' });
+    const raw = data.layout ?? {};
+    state.layout = {
+      ...raw,
+      nodes: raw.nodes && typeof raw.nodes === 'object' ? raw.nodes : {},
+      viewport: raw.viewport && typeof raw.viewport.x === 'number' ? raw.viewport : { x: 32, y: 24, zoom: 0.94 },
+      collapsed_modules: Array.isArray(raw.collapsed_modules) ? raw.collapsed_modules : []
+    };
+    renderGraph();
+    toast('Diagram tidied!');
+  };
   $('btn-verify').onclick = () => verifyNode(null);
   $('btn-theme').onclick = () => {
     state.theme = state.theme === 'light' ? 'dark' : 'light';
@@ -941,6 +1129,9 @@
   };
   $('btn-zoom-in').onclick = () => { state.layout.viewport.zoom = Math.min(2.4, state.layout.viewport.zoom * 1.15); applyViewport(); scheduleSaveLayout(); };
   $('btn-zoom-out').onclick = () => { state.layout.viewport.zoom = Math.max(0.32, state.layout.viewport.zoom / 1.15); applyViewport(); scheduleSaveLayout(); };
+  $('btn-scale-macro').onclick = () => { state.scale = 'macro'; state.activeZoneId = null; renderGraph(); };
+  $('btn-scale-micro').onclick = () => { state.scale = 'micro'; renderGraph(); };
+  $('btn-add-zone').onclick = openAddZoneModal;
   $('btn-zoom-fit').onclick = () => { state.layout.viewport = { x: 32, y: 24, zoom: 0.94 }; applyViewport(); scheduleSaveLayout(); };
   $('btn-clear-focus').onclick = () => { state.selectedNodeId = null; renderHeader(); renderGraph(); };
   document.querySelectorAll('.tab-btn').forEach((btn) => btn.onclick = () => {
