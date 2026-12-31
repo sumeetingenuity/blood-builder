@@ -14,6 +14,42 @@ const MANIFEST_FILE = 'index.json';
 let activeBuildPromise = Promise.resolve();
 let queuedBuilds = 0;
 
+export const GO_TARGETS = {
+  'linux-x64': { GOOS: 'linux', GOARCH: 'amd64', ext: '' },
+  'linux-arm64': { GOOS: 'linux', GOARCH: 'arm64', ext: '' },
+  'darwin-x64': { GOOS: 'darwin', GOARCH: 'amd64', ext: '' },
+  'darwin-arm64': { GOOS: 'darwin', GOARCH: 'arm64', ext: '' },
+  'windows-x64': { GOOS: 'windows', GOARCH: 'amd64', ext: '.exe' },
+  'windows-arm64': { GOOS: 'windows', GOARCH: 'arm64', ext: '.exe' },
+  'wasm32-unknown': { GOOS: 'js', GOARCH: 'wasm', ext: '.wasm' },
+  'wasm32-wasi': { GOOS: 'wasip1', GOARCH: 'wasm', ext: '.wasm' }
+};
+
+export const RUST_TARGETS = {
+  'linux-x64': { triple: 'x86_64-unknown-linux-gnu', ext: '' },
+  'linux-arm64': { triple: 'aarch64-unknown-linux-gnu', ext: '' },
+  'darwin-x64': { triple: 'x86_64-apple-darwin', ext: '' },
+  'darwin-arm64': { triple: 'aarch64-apple-darwin', ext: '' },
+  'windows-x64': { triple: 'x86_64-pc-windows-msvc', ext: '.exe' },
+  'windows-arm64': { triple: 'aarch64-pc-windows-msvc', ext: '.exe' },
+  'wasm32-unknown': { triple: 'wasm32-unknown-unknown', ext: '.wasm' },
+  'wasm32-wasi': { triple: 'wasm32-wasip1', ext: '.wasm' }
+};
+
+export function resolveGoTarget(target) {
+  if (!target) return null;
+  if (GO_TARGETS[target]) return GO_TARGETS[target];
+  if (target.includes('wasm')) return GO_TARGETS['wasm32-unknown'];
+  return null;
+}
+
+export function resolveRustTarget(target) {
+  if (!target) return null;
+  if (RUST_TARGETS[target]) return RUST_TARGETS[target];
+  if (target.includes('wasm')) return RUST_TARGETS['wasm32-unknown'];
+  return { triple: target, ext: target.includes('windows') ? '.exe' : '' };
+}
+
 function detectTool(bin) {
   const res = spawnSync('which', [bin], { encoding: 'utf8' });
   if (res.status === 0 && res.stdout.trim()) {
@@ -103,9 +139,63 @@ function executeBuild(specPath, outDir, options = {}) {
   const exportRt = Boolean(options.exportRt);
   const digest = specDigest(spec).slice(0, 12);
   const isWasm = target.includes('wasm');
-  const ext = isWasm ? '.wasm' : emit === 'ir' ? '.ll' : emit === 'dylib' ? (process.platform === 'darwin' ? '.dylib' : '.so') : emit === 'cdylib' ? '.so' : emit === 'staticlib' ? '.a' : '';
+  const isWindows = target.includes('windows') || target.includes('win32');
+  const isDarwin = target.includes('darwin') || target.includes('macos');
+  const lang = spec.project?.language ?? 'blood';
+  const ext = isWasm
+    ? '.wasm'
+    : emit === 'ir'
+      ? '.ll'
+      : emit === 'dylib' || emit === 'cdylib'
+        ? (isWindows ? '.dll' : isDarwin ? '.dylib' : '.so')
+        : emit === 'staticlib'
+          ? (isWindows ? '.lib' : '.a')
+          : (isWindows ? '.exe' : '');
   const artifactDir = join(artifactsPaths(absSpec).dir, `${digest}-${target}-${Date.now()}`);
   const outputPath = join(artifactDir, `${spec.project.name}${ext}`);
+
+  // Go build target (`go build` with cross-OS GOOS/GOARCH)
+  if (lang === 'go') {
+    const goBin = detectTool('go');
+    if (!goBin) {
+      return { ok: false, stage: 'toolchain_missing', language: 'go', toolchain: tc, reason: 'go binary not found on PATH.' };
+    }
+    const goTarget = resolveGoTarget(target);
+    const goEnv = goTarget ? { ...process.env, GOOS: goTarget.GOOS, GOARCH: goTarget.GOARCH } : process.env;
+    const goExt = goTarget ? goTarget.ext : ext;
+    const goOut = join(artifactDir, `${spec.project.name}${goExt}`);
+    mkdirSync(artifactDir, { recursive: true });
+    const args = ['build', '-o', goOut, './...'];
+    const started = Date.now();
+    const res = spawnSync(goBin, args, { cwd: absOut, env: goEnv, encoding: 'utf8', timeout: 300_000, maxBuffer: 10 * 1024 * 1024 });
+    const durationMs = Date.now() - started;
+    if (res.status !== 0) {
+      appendAudit(absSpec, { action: 'build_failed', author: options.author ?? 'human', target, rev: digest, duration_ms: durationMs });
+      return { ok: false, stage: 'build_failed', language: 'go', command: `${goBin} ${args.join(' ')}`, env_target: goTarget ? `${goTarget.GOOS}/${goTarget.GOARCH}` : 'host', exit_code: res.status, stdout: res.stdout ?? '', stderr: res.stderr ?? '', duration_ms: durationMs };
+    }
+    return { ok: true, stage: 'built', language: 'go', command: `${goBin} ${args.join(' ')}`, env_target: goTarget ? `${goTarget.GOOS}/${goTarget.GOARCH}` : 'host', output_path: goOut, duration_ms: durationMs };
+  }
+
+  // Rust build target (`cargo build` with cross-OS --target triple)
+  if (lang === 'rust') {
+    const cargoBin = detectTool('cargo');
+    if (!cargoBin) {
+      return { ok: false, stage: 'toolchain_missing', language: 'rust', toolchain: tc, reason: 'cargo binary not found on PATH.' };
+    }
+    const rustTarget = resolveRustTarget(target);
+    mkdirSync(artifactDir, { recursive: true });
+    const args = ['build'];
+    if (!dev) args.push('--release');
+    if (rustTarget?.triple) args.push('--target', rustTarget.triple);
+    const started = Date.now();
+    const res = spawnSync(cargoBin, args, { cwd: absOut, encoding: 'utf8', timeout: 300_000, maxBuffer: 10 * 1024 * 1024 });
+    const durationMs = Date.now() - started;
+    if (res.status !== 0) {
+      appendAudit(absSpec, { action: 'build_failed', author: options.author ?? 'human', target, rev: digest, duration_ms: durationMs });
+      return { ok: false, stage: 'build_failed', language: 'rust', command: `${cargoBin} ${args.join(' ')}`, target_triple: rustTarget?.triple ?? 'host', exit_code: res.status, stdout: res.stdout ?? '', stderr: res.stderr ?? '', duration_ms: durationMs };
+    }
+    return { ok: true, stage: 'built', language: 'rust', command: `${cargoBin} ${args.join(' ')}`, target_triple: rustTarget?.triple ?? 'host', duration_ms: durationMs };
+  }
 
   if (!tc.blood) {
     return {

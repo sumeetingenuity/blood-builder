@@ -101,8 +101,129 @@ export function verifySpec(specPath, outDir, options = {}) {
     out_dir: codegen.out_dir,
     file_count: codegen.files.length,
     signature_changes: codegen.signature_changes,
-    orphaned_bodies: codegen.orphaned_bodies
+    orphaned_bodies: codegen.orphaned_bodies,
+    purity_violations: codegen.purity_violations ?? []
   };
+
+  // Go toolchain verification path (`go vet ./...` + `go test ./...`)
+  if ((spec.project?.language ?? 'blood') === 'go') {
+    const goBin = options.goBin ?? process.env.GO_BIN ?? detectTool('go');
+    if ((codegen.purity_violations ?? []).length > 0) {
+      return {
+        ok: false,
+        stage: 'purity_scan',
+        language: 'go',
+        go_available: Boolean(goBin),
+        steps,
+        diagnostics: codegen.purity_violations
+      };
+    }
+    if (!goBin) {
+      return {
+        ok: true,
+        stage: 'codegen_only',
+        language: 'go',
+        go_available: false,
+        skipped_reason: 'Local `go` toolchain not found on PATH; static validation and Go codegen succeeded.',
+        steps,
+        diagnostics: validation.warnings
+      };
+    }
+    const vetRes = runCommand(goBin, ['vet', './...'], absOut);
+    steps.go_vet = vetRes;
+    if (!vetRes.ok) {
+      return {
+        ok: false,
+        stage: 'go_vet',
+        language: 'go',
+        go_available: true,
+        steps,
+        diagnostics: [{ code: 'go_vet_failed', severity: 'error', message: (vetRes.stderr || vetRes.stdout || 'go vet failed').trim() }]
+      };
+    }
+    if (runTests) {
+      const testRes = runCommand(goBin, ['test', './...'], absOut);
+      steps.go_test = testRes;
+      if (!testRes.ok) {
+        return {
+          ok: false,
+          stage: 'go_test',
+          language: 'go',
+          go_available: true,
+          steps,
+          diagnostics: [{ code: 'go_test_failed', severity: 'error', message: (testRes.stderr || testRes.stdout || 'go test failed').trim() }]
+        };
+      }
+    }
+    return {
+      ok: true,
+      stage: runTests ? 'go_test' : 'go_vet',
+      language: 'go',
+      go_available: true,
+      steps,
+      diagnostics: validation.warnings
+    };
+  }
+
+  // Rust toolchain verification path (`cargo check` + `cargo test`)
+  if ((spec.project?.language ?? 'blood') === 'rust') {
+    const cargoBin = options.cargoBin ?? process.env.CARGO_BIN ?? detectTool('cargo');
+    if ((codegen.purity_violations ?? []).length > 0) {
+      return {
+        ok: false,
+        stage: 'purity_scan',
+        language: 'rust',
+        cargo_available: Boolean(cargoBin),
+        steps,
+        diagnostics: codegen.purity_violations
+      };
+    }
+    if (!cargoBin) {
+      return {
+        ok: true,
+        stage: 'codegen_only',
+        language: 'rust',
+        cargo_available: false,
+        skipped_reason: 'Local `cargo` toolchain not found on PATH; static validation and Rust codegen succeeded.',
+        steps,
+        diagnostics: validation.warnings
+      };
+    }
+    const checkRes = runCommand(cargoBin, ['check'], absOut);
+    steps.cargo_check = checkRes;
+    if (!checkRes.ok) {
+      return {
+        ok: false,
+        stage: 'cargo_check',
+        language: 'rust',
+        cargo_available: true,
+        steps,
+        diagnostics: [{ code: 'cargo_check_failed', severity: 'error', message: (checkRes.stderr || checkRes.stdout || 'cargo check failed').trim() }]
+      };
+    }
+    if (runTests) {
+      const testRes = runCommand(cargoBin, ['test'], absOut);
+      steps.cargo_test = testRes;
+      if (!testRes.ok) {
+        return {
+          ok: false,
+          stage: 'cargo_test',
+          language: 'rust',
+          cargo_available: true,
+          steps,
+          diagnostics: [{ code: 'cargo_test_failed', severity: 'error', message: (testRes.stderr || testRes.stdout || 'cargo test failed').trim() }]
+        };
+      }
+    }
+    return {
+      ok: true,
+      stage: runTests ? 'cargo_test' : 'cargo_check',
+      language: 'rust',
+      cargo_available: true,
+      steps,
+      diagnostics: validation.warnings
+    };
+  }
 
   // Step 3: `blood check` & `blood test`
   let allPassed = true;

@@ -24,6 +24,7 @@ import {
 } from './coordination.mjs';
 import { probeToolchain, buildProject, listArtifacts, generateDeployConfigs } from './builder.mjs';
 import { initProject, defaultProjectsBaseDir, sanitizeProjectName } from './initializer.mjs';
+import { searchCatalog } from './catalog.mjs';
 import { MCP_TOOLS, invokeMcpTool } from './mcp.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -215,6 +216,7 @@ export function createPlannerServer(config) {
         const targetDir = body.custom_path ? resolve(body.custom_path) : join(baseDir, safeName);
         const initRes = initProject(targetDir, {
           name: safeName,
+          language: body.language ?? 'blood',
           approvalMode: body.approval_mode ?? 'manual',
           template: body.template ?? 'blank',
           example: body.template === 'order_pricing',
@@ -526,9 +528,14 @@ export function createPlannerServer(config) {
           return sendJson(res, 200, { entries: readAuditLog(proj.spec_path, limit) });
         }
 
-        // First-party Blood package search & add/remove synced with spec.json dependencies[]
+        // Package/library search (Blood CLI + curated offline catalogs for Go & Rust)
         if (req.method === 'GET' && pathname === '/api/pkg/search') {
           const query = (url.searchParams.get('q') ?? '').trim();
+          const projSpec = readSpec(proj);
+          const lang = projSpec.project?.language ?? 'blood';
+          if (lang === 'go' || lang === 'rust') {
+            return sendJson(res, 200, { ok: true, language: lang, packages: searchCatalog(lang, query) });
+          }
           const tc = probeToolchain(bloodBin);
           if (!tc.blood) {
             return sendJson(res, 200, { ok: false, packages: [], reason: 'blood compiler not found on PATH.' });

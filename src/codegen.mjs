@@ -1,6 +1,8 @@
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { normalizeInvariant, qualifiedFnId } from './canonical.mjs';
+import { generateGoCode, readGoFunctionBody } from './codegen_go.mjs';
+import { generateRustCode, readRustFunctionBody } from './codegen_rust.mjs';
 
 const BEGIN_RE = /^([ \t]*)\/\/ @blood-planner:begin-body:([^\s]+)\s*$/;
 const END_RE = /^([ \t]*)\/\/ @blood-planner:end-body:([^\s]+)\s*$/;
@@ -702,6 +704,20 @@ export function renderFrontendFiles(spec) {
 }
 
 export function generateCode(spec, outDir, options = {}) {
+  const lang = options.language ?? spec.project?.language ?? 'blood';
+  if (lang === 'go') {
+    return generateGoCode(spec, outDir, options, {
+      renderSqlMigration,
+      renderFrontendFiles
+    });
+  }
+  if (lang === 'rust') {
+    return generateRustCode(spec, outDir, options, {
+      renderSqlMigration,
+      renderFrontendFiles
+    });
+  }
+
   const targetRoot = resolve(outDir);
   mkdirSync(targetRoot, { recursive: true });
 
@@ -799,6 +815,12 @@ export function generateCode(spec, outDir, options = {}) {
  * Read the current marker body for a single function ID from outDir.
  */
 export function readFunctionBody(spec, outDir, fnId) {
+  if (spec.project?.language === 'go') {
+    return readGoFunctionBody(spec, outDir, fnId);
+  }
+  if (spec.project?.language === 'rust') {
+    return readRustFunctionBody(spec, outDir, fnId);
+  }
   for (const mod of spec.modules ?? []) {
     for (const fn of mod.functions ?? []) {
       const qid = qualifiedFnId(mod.id, fn.id);

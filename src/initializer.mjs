@@ -216,6 +216,9 @@ export function initProject(targetDirArg = '.', options = {}) {
     layout = buildStarterLayout();
   }
 
+  if (options.language && options.language !== 'blood') {
+    spec.project.language = options.language;
+  }
   if (options.database && options.database !== 'none') {
     spec.project.database = {
       engine: options.database,

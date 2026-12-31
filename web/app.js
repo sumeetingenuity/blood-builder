@@ -619,6 +619,14 @@
         </div>
         <div class="grid-2">
           <div class="form-field">
+            <label>Target Language</label>
+            <select id="np-lang">
+              <option value="blood">Blood (v0.0.26)</option>
+              <option value="go">Go (1.22)</option>
+              <option value="rust">Rust (2021)</option>
+            </select>
+          </div>
+          <div class="form-field">
             <label>Starter Blueprint</label>
             <select id="np-template">
               <option value="blank">Clean Starter</option>
@@ -682,6 +690,7 @@
         method: 'POST',
         body: JSON.stringify({
           name,
+          language: $('np-lang').value,
           template: $('np-template').value,
           database: $('np-db').value,
           frontend: $('np-fe').value,

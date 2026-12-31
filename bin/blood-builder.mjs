@@ -60,7 +60,7 @@ function usage() {
   return `blood-builder — Visual AST Planner, Verifier, Codegen, Deploy Studio & MCP Server for Blood
 
 Usage:
-  blood-builder init     [dir] [--name <pkg>] [--mode manual|auto] [--example] [--no-git] [--no-codegen] [--force] [--json]
+  blood-builder init     [dir] [--name <pkg>] [--lang blood|go|rust] [--mode manual|auto] [--example] [--no-git] [--no-codegen] [--force] [--json]
   blood-builder projects [add <spec.json> [--id ID] [--out <dir>]] [--json]
   blood-builder validate <spec.json> [--strict-sm] [--json]
   blood-builder codegen  <spec.json> --out <dir> [--dry-run] [--json]
@@ -99,6 +99,7 @@ async function main() {
       const targetDir = positionals[1] ?? '.';
       const res = initProject(targetDir, {
         name: flags.name,
+        language: flags.lang,
         approvalMode: flags.mode,
         example: Boolean(flags.example),
         git: !flags['no-git'],

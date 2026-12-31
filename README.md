@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-34d399.svg)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/dependencies-0-38bdf8.svg)](package.json)
 
-A standalone, zero-dependency **Visual AST Planner, Static Effect Verifier, Code Generator, Git-Backed Versioning Studio, Build/Deploy Manager, and MCP/WebMCP Server** for the [Blood](https://github.com/anomalyco/blood) programming language.
+A standalone, zero-dependency **Visual AST Planner, Static Effect Verifier, Code Generator, Git-Backed Versioning Studio, Build/Deploy Manager, and MCP/WebMCP Server** for the [Blood](https://github.com/anomalyco/blood) programming language — now with opt-in **Go** and **Rust** targets bringing Blood-style effect boundaries to Go and Rust codebases.
 
 ![Blood Builder demo — visual AST canvas, marker-preserved code, effect leak blocker, semantic diff review cards, Git history, and token benchmark](https://raw.githubusercontent.com/sumeetingenuity/blood-builder/main/assets/demo.gif)
 
@@ -14,7 +14,7 @@ A standalone, zero-dependency **Visual AST Planner, Static Effect Verifier, Code
 Requires **Node.js >= 20** (zero npm dependencies).
 
 ```sh
-# Initialize a new Blood project and launch the Visual Studio
+# Initialize a new Blood project (or pass --lang go / --lang rust) and launch the Visual Studio
 npx blood-builder init my_app --name my_app && npx blood-builder serve my_app/spec.json --out my_app --port 4177
 ```
 
@@ -31,7 +31,8 @@ npm install -g blood-builder
 - **Static Architectural Verifier** — catches schema errors, unresolved types/callees, DAG cycles (with optional `policy.allow_fn_cycles`), forbidden capabilities, purity violations, transitive effect mismatches, and incomplete state machines *before* codegen.
 - **Direct Blood `v0.0.26` Codegen** — emits `package.blood` (`deps`, `test_deps`, `caps`, `grants`), qualified cross-module types, `needs { ... }` / `fails { ... }` / `requires` / `ensures`, `@derive(sql.Row)` structs, SQL migrations, `provide { ... }` mock scaffolds (`MemFs`, `Clock.Fixed`, `sql.sqlite.Memory`, `Tasks.Deterministic`), and HTMX + Alpine starter pages while preserving code inside `@blood-planner:begin-body` / `end-body` markers verbatim.
 - **Ask First & Auto-Apply Reviews + Git History** — queue AI agent patches behind semantic diff cards before committing; native Git commits, branch switching, semantic graph diffs, and non-destructive rollbacks (with `.ast-history/` fallback outside Git repos).
-- **Build & Deploy (`systemd` + `nginx`)** — serialized `blood build` queue (native, `--opt s|z`, `wasm32-unknown`, hot-reload `--emit dylib`), checksummed artifact ledger, and generated `systemd` `.service`/`.timer`, `nginx` (`/static/` offload), and SQLite backup configs.
+- **Multi-Language Targets (`blood` | `go` | `rust`)** — Blood `v0.0.26` is the default first-class target. Opt in via `--lang go` or `--lang rust` (or the `+ New Project` modal dropdown) for `go.mod` / `Cargo.toml` codegen, marker-preserved bodies, pure-module I/O leak guards, curated offline library/crate catalogs, `go vet`/`go test` & `cargo check`/`cargo test` verification, and cross-OS target builds (`linux`, `darwin`, `windows`, `wasm32`).
+- **Build & Deploy (`systemd` + `nginx`)** — serialized build queue (native, `--opt s|z`, `wasm32-unknown`, hot-reload `--emit dylib`), checksummed artifact ledger, and generated `systemd` `.service`/`.timer`, `nginx` (`/static/` offload), and SQLite backup configs.
 - **17 Built-in MCP / WebMCP Tools** — wire up Claude, Codex, Cursor, or browser agents via `blood-builder mcp`, `GET /api/mcp/tools`, `POST /api/mcp/call`, and `navigator.modelContext`.
 
 ## Measured Token Benchmark
@@ -64,7 +65,7 @@ Measured directly on a 3-module Blood Budget App (`budget`, `analytics`, `ledger
 ## CLI Reference
 
 ```sh
-blood-builder init     [dir] [--name <pkg>] [--mode manual|auto] [--example] [--no-git] [--no-codegen]
+blood-builder init     [dir] [--name <pkg>] [--lang blood|go|rust] [--mode manual|auto] [--example] [--no-git] [--no-codegen]
 blood-builder projects [add <spec.json> [--id ID] [--out <dir>]]
 blood-builder validate <spec.json> [--strict-sm] [--json]
 blood-builder codegen  <spec.json> --out <dir> [--dry-run]
@@ -91,7 +92,7 @@ blood-builder serve    [<spec.json>] [--out <dir>] [--port 4177] [--host 127.0.0
 ## Development
 
 ```sh
-npm test                  # 30 tests (~700 ms)
+npm test                  # 34 tests (~770 ms, incl. Go vet/test & Rust codegen)
 npm run validate:example  # Validate bundled order_pricing spec
 npm run pack:npm          # Build publishable tarball into ./dist
 ```
