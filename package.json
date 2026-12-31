@@ -1,6 +1,6 @@
 {
   "name": "blood-builder",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Visual AST Planner, Static Verifier, Code Generator, Git-Backed Versioning Engine, Build/Deploy Studio, and MCP/WebMCP Server for the Blood programming language.",
   "type": "module",
   "license": "MIT",
