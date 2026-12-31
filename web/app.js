@@ -801,6 +801,7 @@
               <option value="blood">Blood (v0.0.26)</option>
               <option value="go">Go (1.22)</option>
               <option value="rust">Rust (2021)</option>
+              <option value="kotlin">Android (Kotlin + Gradle)</option>
             </select>
           </div>
           <div class="form-field">

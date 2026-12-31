@@ -50,6 +50,20 @@ export function resolveRustTarget(target) {
   return { triple: target, ext: target.includes('windows') ? '.exe' : '' };
 }
 
+export const KOTLIN_TARGETS = {
+  'android-apk-debug': { task: 'assembleDebug', artifact: 'app/build/outputs/apk/debug/app-debug.apk', ext: '.apk' },
+  'android-apk-release': { task: 'assembleRelease', artifact: 'app/build/outputs/apk/release/app-release-unsigned.apk', ext: '.apk' },
+  'android-aab-release': { task: 'bundleRelease', artifact: 'app/build/outputs/bundle/release/app-release.aab', ext: '.aab' }
+};
+
+export function resolveKotlinTarget(target) {
+  if (!target) return KOTLIN_TARGETS['android-apk-debug'];
+  if (KOTLIN_TARGETS[target]) return KOTLIN_TARGETS[target];
+  if (target.includes('aab') || target.includes('bundle')) return KOTLIN_TARGETS['android-aab-release'];
+  if (target.includes('release')) return KOTLIN_TARGETS['android-apk-release'];
+  return KOTLIN_TARGETS['android-apk-debug'];
+}
+
 function detectTool(bin) {
   const res = spawnSync('which', [bin], { encoding: 'utf8' });
   if (res.status === 0 && res.stdout.trim()) {
@@ -63,15 +77,23 @@ export function probeToolchain(bloodBinOverride) {
   const clang = process.env.BLOOD_CC || detectTool('clang');
   const wasmLd = process.env.BLOOD_WASM_LD || detectTool('wasm-ld');
   const git = detectTool('git');
+  const gradle = detectTool('gradle');
+  const java = detectTool('java');
+  const defaultSdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT || join(process.env.HOME || '', 'Android', 'Sdk');
+  const androidSdk = defaultSdk && existsSync(defaultSdk) ? defaultSdk : null;
   return {
     blood: blood || null,
     clang: clang || null,
     wasm_ld: wasmLd || null,
     git: git || null,
+    gradle: gradle || null,
+    java: java || null,
+    android_sdk: androidSdk,
     can_check: Boolean(blood),
     can_test_vm: Boolean(blood),
     can_build_native: Boolean(blood && clang),
     can_build_wasm: Boolean(blood && clang && wasmLd),
+    can_build_android: Boolean(gradle && java && androidSdk),
     queued_builds: queuedBuilds
   };
 }
@@ -195,6 +217,34 @@ function executeBuild(specPath, outDir, options = {}) {
       return { ok: false, stage: 'build_failed', language: 'rust', command: `${cargoBin} ${args.join(' ')}`, target_triple: rustTarget?.triple ?? 'host', exit_code: res.status, stdout: res.stdout ?? '', stderr: res.stderr ?? '', duration_ms: durationMs };
     }
     return { ok: true, stage: 'built', language: 'rust', command: `${cargoBin} ${args.join(' ')}`, target_triple: rustTarget?.triple ?? 'host', duration_ms: durationMs };
+  }
+
+  // Android Kotlin + Gradle build target (`./gradlew` or `gradle`)
+  if (lang === 'kotlin') {
+    const gradlewPath = join(absOut, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
+    const gradleBin = existsSync(gradlewPath) ? gradlewPath : detectTool('gradle');
+    if (!gradleBin) {
+      return {
+        ok: false,
+        stage: 'toolchain_missing',
+        language: 'kotlin',
+        toolchain: tc,
+        reason: 'Neither ./gradlew nor global `gradle` binary was found. Open the generated folder in Android Studio or install Gradle + JDK 17.'
+      };
+    }
+    const ktTarget = resolveKotlinTarget(target);
+    const task = dev && !target?.includes('release') ? 'assembleDebug' : ktTarget.task;
+    const gradleEnv = tc.android_sdk
+      ? { ...process.env, ANDROID_HOME: tc.android_sdk, ANDROID_SDK_ROOT: tc.android_sdk }
+      : process.env;
+    const started = Date.now();
+    const res = spawnSync(gradleBin, [task], { cwd: absOut, env: gradleEnv, encoding: 'utf8', timeout: 600_000, maxBuffer: 10 * 1024 * 1024 });
+    const durationMs = Date.now() - started;
+    if (res.status !== 0) {
+      appendAudit(absSpec, { action: 'build_failed', author: options.author ?? 'human', target, rev: digest, duration_ms: durationMs });
+      return { ok: false, stage: 'build_failed', language: 'kotlin', command: `${gradleBin} ${task}`, target, exit_code: res.status, stdout: res.stdout ?? '', stderr: res.stderr ?? '', duration_ms: durationMs };
+    }
+    return { ok: true, stage: 'built', language: 'kotlin', command: `${gradleBin} ${task}`, target, output_path: join(absOut, ktTarget.artifact), duration_ms: durationMs };
   }
 
   if (!tc.blood) {

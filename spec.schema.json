@@ -21,7 +21,7 @@
         },
         "language": {
           "type": "string",
-          "enum": ["blood", "go", "rust"],
+          "enum": ["blood", "go", "rust", "kotlin"],
           "description": "Target language for codegen and compiler verification (defaults to 'blood')."
         },
         "allowed_global_effects": {

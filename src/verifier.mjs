@@ -225,6 +225,54 @@ export function verifySpec(specPath, outDir, options = {}) {
     };
   }
 
+  // Android Kotlin + Gradle verification path (`./gradlew :app:testDebugUnitTest` or `gradle`)
+  if ((spec.project?.language ?? 'blood') === 'kotlin') {
+    const gradlewPath = join(absOut, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew');
+    const gradleBin = options.gradleBin ?? process.env.GRADLE_BIN ?? (existsSync(gradlewPath) ? gradlewPath : detectTool('gradle'));
+    if ((codegen.purity_violations ?? []).length > 0) {
+      return {
+        ok: false,
+        stage: 'purity_scan',
+        language: 'kotlin',
+        gradle_available: Boolean(gradleBin),
+        steps,
+        diagnostics: codegen.purity_violations
+      };
+    }
+    if (!gradleBin) {
+      return {
+        ok: true,
+        stage: 'codegen_only',
+        language: 'kotlin',
+        gradle_available: false,
+        skipped_reason: 'Local `./gradlew` / `gradle` toolchain not found on PATH; static validation and Android Kotlin/Gradle codegen succeeded.',
+        steps,
+        diagnostics: validation.warnings
+      };
+    }
+    const task = runTests ? ':app:testDebugUnitTest' : ':app:compileDebugKotlin';
+    const checkRes = runCommand(gradleBin, [task], absOut);
+    steps.gradle_check = checkRes;
+    if (!checkRes.ok) {
+      return {
+        ok: false,
+        stage: 'gradle_check',
+        language: 'kotlin',
+        gradle_available: true,
+        steps,
+        diagnostics: [{ code: 'gradle_check_failed', severity: 'error', message: (checkRes.stderr || checkRes.stdout || 'gradle check failed').trim() }]
+      };
+    }
+    return {
+      ok: true,
+      stage: runTests ? 'gradle_test' : 'gradle_compile',
+      language: 'kotlin',
+      gradle_available: true,
+      steps,
+      diagnostics: validation.warnings
+    };
+  }
+
   // Step 3: `blood check` & `blood test`
   let allPassed = true;
   const mappedErrors = [];

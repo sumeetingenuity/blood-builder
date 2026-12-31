@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { normalizeInvariant, qualifiedFnId } from './canonical.mjs';
 import { generateGoCode, readGoFunctionBody } from './codegen_go.mjs';
 import { generateRustCode, readRustFunctionBody } from './codegen_rust.mjs';
+import { generateKotlinCode, readKotlinFunctionBody } from './codegen_kotlin.mjs';
 
 const BEGIN_RE = /^([ \t]*)\/\/ @blood-planner:begin-body:([^\s]+)\s*$/;
 const END_RE = /^([ \t]*)\/\/ @blood-planner:end-body:([^\s]+)\s*$/;
@@ -717,6 +718,11 @@ export function generateCode(spec, outDir, options = {}) {
       renderFrontendFiles
     });
   }
+  if (lang === 'kotlin') {
+    return generateKotlinCode(spec, outDir, options, {
+      renderSqlMigration
+    });
+  }
 
   const targetRoot = resolve(outDir);
   mkdirSync(targetRoot, { recursive: true });
@@ -820,6 +826,9 @@ export function readFunctionBody(spec, outDir, fnId) {
   }
   if (spec.project?.language === 'rust') {
     return readRustFunctionBody(spec, outDir, fnId);
+  }
+  if (spec.project?.language === 'kotlin') {
+    return readKotlinFunctionBody(spec, outDir, fnId);
   }
   for (const mod of spec.modules ?? []) {
     for (const fn of mod.functions ?? []) {

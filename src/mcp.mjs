@@ -217,12 +217,12 @@ export const MCP_TOOLS = [
   },
   {
     name: 'import_project',
-    description: 'Read-only scan of an existing Go, Rust, or Blood project into canonical spec.json + auto-laid-out spec.layout.json for visualization, effect auditing, and slicing.',
+    description: 'Read-only scan of an existing Go, Rust, Blood, or Kotlin/Android project into canonical spec.json + auto-laid-out spec.layout.json for visualization, effect auditing, and slicing.',
     inputSchema: {
       type: 'object',
       required: ['src_dir'],
       properties: {
-        src_dir: { type: 'string', description: 'Path to existing Go, Rust, or Blood project directory.' },
+        src_dir: { type: 'string', description: 'Path to existing Go, Rust, Blood, or Kotlin/Android project directory.' },
         out_dir: { type: 'string', description: 'Output directory for spec.json and spec.layout.json.' },
         scope: { type: 'string', description: 'Subdirectory to scan (defaults to internal if present).' },
         max_fns_per_mod: { type: 'integer', description: 'Max functions per module (default 12).' }
@@ -237,7 +237,7 @@ export const MCP_TOOLS = [
       required: ['to_language', 'out_dir'],
       properties: {
         project_id: { type: 'string' },
-        to_language: { type: 'string', enum: ['blood', 'go', 'rust'] },
+        to_language: { type: 'string', enum: ['blood', 'go', 'rust', 'kotlin'] },
         out_dir: { type: 'string', description: 'Output directory for the ported project.' },
         src_dir: { type: 'string', description: 'Optional source directory to extract existing marker bodies from.' }
       }

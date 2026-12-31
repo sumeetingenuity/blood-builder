@@ -33,8 +33,23 @@ export const RUST_CRATES = [
   { name: 'chrono', tag: '0.4', caps: ['.Clock'], description: 'Date and time library for Rust.', has_ffi: false }
 ];
 
+export const ANDROID_PACKAGES = [
+  { name: 'androidx.core:core-ktx', tag: '1.13.1', caps: [], description: 'Kotlin extensions for core Android framework APIs.', has_ffi: false },
+  { name: 'androidx.activity:activity-compose', tag: '1.9.1', caps: [], description: 'Jetpack Compose integration for Android Activities.', has_ffi: false },
+  { name: 'androidx.compose.material3:material3', tag: '1.2.1', caps: [], description: 'Material Design 3 UI components for Jetpack Compose.', has_ffi: false },
+  { name: 'androidx.lifecycle:lifecycle-viewmodel-ktx', tag: '2.8.4', caps: [], description: 'Lifecycle-aware ViewModel with Kotlin coroutine scope.', has_ffi: false },
+  { name: 'androidx.navigation:navigation-compose', tag: '2.7.7', caps: [], description: 'Type-safe navigation graph for Jetpack Compose screens.', has_ffi: false },
+  { name: 'androidx.room:room-runtime', tag: '2.6.1', caps: ['.Fs'], description: 'SQLite persistence library with compile-time SQL verification.', has_ffi: false },
+  { name: 'com.squareup.okhttp3:okhttp', tag: '4.12.0', caps: ['.Net'], description: 'HTTP & WebSocket client for Android and JVM.', has_ffi: false },
+  { name: 'com.squareup.retrofit2:retrofit', tag: '2.11.0', caps: ['.Net'], description: 'Type-safe HTTP client for Android and JVM REST APIs.', has_ffi: false },
+  { name: 'org.jetbrains.kotlinx:kotlinx-coroutines-android', tag: '1.8.1', caps: ['.Clock'], description: 'Structured concurrency and Main dispatcher for Android.', has_ffi: false },
+  { name: 'org.jetbrains.kotlinx:kotlinx-serialization-json', tag: '1.6.3', caps: [], description: 'Kotlin multiplatform JSON serialization library.', has_ffi: false },
+  { name: 'io.insert-koin:koin-android', tag: '3.5.6', caps: [], description: 'Lightweight dependency injection framework for Kotlin/Android.', has_ffi: false },
+  { name: 'junit:junit', tag: '4.13.2', caps: [], description: 'Unit testing framework for JVM and Android local tests.', has_ffi: false }
+];
+
 export function searchCatalog(language, query = '') {
-  const list = language === 'go' ? GO_PACKAGES : language === 'rust' ? RUST_CRATES : [];
+  const list = language === 'go' ? GO_PACKAGES : language === 'rust' ? RUST_CRATES : language === 'kotlin' ? ANDROID_PACKAGES : [];
   const q = String(query ?? '').trim().toLowerCase();
   if (!q) return list;
   return list.filter((p) =>

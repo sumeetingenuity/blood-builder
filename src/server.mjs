@@ -533,7 +533,7 @@ export function createPlannerServer(config) {
           const query = (url.searchParams.get('q') ?? '').trim();
           const projSpec = readSpec(proj);
           const lang = projSpec.project?.language ?? 'blood';
-          if (lang === 'go' || lang === 'rust') {
+          if (lang === 'go' || lang === 'rust' || lang === 'kotlin') {
             return sendJson(res, 200, { ok: true, language: lang, packages: searchCatalog(lang, query) });
           }
           const tc = probeToolchain(bloodBin);

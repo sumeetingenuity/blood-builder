@@ -41,7 +41,159 @@ function detectLanguage(srcDir) {
   if (existsSync(join(srcDir, 'go.mod'))) return 'go';
   if (existsSync(join(srcDir, 'Cargo.toml'))) return 'rust';
   if (existsSync(join(srcDir, 'package.blood'))) return 'blood';
+  if (
+    existsSync(join(srcDir, 'settings.gradle.kts')) ||
+    existsSync(join(srcDir, 'settings.gradle')) ||
+    existsSync(join(srcDir, 'app', 'build.gradle.kts')) ||
+    existsSync(join(srcDir, 'app', 'build.gradle'))
+  ) return 'kotlin';
   return 'go';
+}
+
+function mapKtImportType(raw) {
+  const t = String(raw ?? '').trim().replace(/\?$/, '');
+  const map = {
+    String: 'string', Boolean: 'bool', Int: 'i32', Long: 'i64',
+    Float: 'f32', Double: 'f64', Unit: 'unit', Any: 'string'
+  };
+  if (map[t]) return map[t];
+  if (/^List<(.+)>$/.test(t)) return `[${mapKtImportType(t.match(/^List<(.+)>$/)[1])}]`;
+  return t.replace(/[^a-zA-Z0-9_]/g, '') || 'string';
+}
+
+function importKotlinProject(srcDir, options = {}) {
+  const scopeRel = options.scope ?? (existsSync(join(srcDir, 'app', 'src', 'main')) ? 'app/src/main' : '.');
+  const scanRoot = join(srcDir, scopeRel);
+  const maxFnsPerMod = Number(options.maxFnsPerMod ?? 12);
+  const outDir = resolve(options.outDir ?? `${srcDir}-blood-map`);
+  const projectName = sanitizeId(options.name ?? basename(srcDir)).replace(/_+/g, '-');
+  const ktFiles = walkFiles(scanRoot, (_full, name) => name.endsWith('.kt'));
+
+  const KT_EFFECTS = [
+    { re: /\b(okhttp3|retrofit2|HttpURLConnection|java\.net\.)/, effect: 'std.net.Http' },
+    { re: /\b(java\.io\.File|android\.database|SharedPreferences|androidx\.room)/, effect: 'std.sys.Fs' },
+    { re: /\b(System\.currentTimeMillis|java\.time|LocalDate|Instant\.now)/, effect: 'std.sys.Clock' },
+    { re: /\b(kotlin\.random|java\.util\.Random|UUID\.randomUUID)/, effect: 'std.sys.Random' }
+  ];
+
+  const modules = [];
+  const usedModIds = new Set();
+  for (const file of ktFiles) {
+    const src = readFileSync(file, 'utf8');
+    const rel = relative(srcDir, file).replace(/\\/g, '/');
+    let modId = sanitizeId(basename(file, '.kt'));
+    if (usedModIds.has(modId)) modId = sanitizeId(rel.replace(/\.kt$/, ''));
+    usedModIds.add(modId);
+
+    const effs = new Set();
+    for (const rule of KT_EFFECTS) {
+      if (rule.re.test(src)) effs.add(rule.effect);
+    }
+
+    const types = [];
+    for (const m of src.matchAll(/\bdata\s+class\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)/g)) {
+      const fields = [];
+      for (const part of m[2].split(',')) {
+        const fm = part.trim().match(/^(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z0-9_<>?]+)/);
+        if (fm) fields.push({ name: sanitizeId(fm[1]), type: mapKtImportType(fm[2]) });
+      }
+      types.push({ id: sanitizeId(m[1]), name: m[1], kind: 'struct', visibility: 'pub', fields });
+    }
+    for (const m of src.matchAll(/\benum\s+class\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]*)\}/g)) {
+      const variants = m[2].split(',').map((v) => v.replace(/\/\/.*$/gm, '').trim().split(/\s|\(/)[0]).filter(Boolean);
+      types.push({ id: sanitizeId(m[1]), name: m[1], kind: 'enum', visibility: 'pub', variants });
+    }
+
+    const functions = [];
+    const seenFns = new Set();
+    for (const m of src.matchAll(/^[ \t]*(?:override\s+)?(?:private\s+|public\s+|internal\s+)?(?:suspend\s+)?fun\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)(?:\s*:\s*([A-Za-z0-9_<>?]+))?/gm)) {
+      if (functions.length >= maxFnsPerMod) break;
+      const fnName = m[1];
+      const fnId = sanitizeId(fnName);
+      if (seenFns.has(fnId)) continue;
+      seenFns.add(fnId);
+      const params = [];
+      for (const p of m[2].split(',')) {
+        const pm = p.trim().match(/^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([A-Za-z0-9_<>?]+)/);
+        if (pm) params.push({ name: sanitizeId(pm[1]), type: mapKtImportType(pm[2]) });
+      }
+      const allowed = [...effs].sort();
+      functions.push({
+        id: fnId,
+        name: fnName,
+        visibility: 'pub',
+        is_pure: allowed.length === 0,
+        needs: allowed,
+        fails: [],
+        params,
+        returns: mapKtImportType(m[3] || 'Unit'),
+        depends_on: [],
+        status: 'verified',
+        doc: `Imported from ${rel}`
+      });
+    }
+
+    if (types.length === 0 && functions.length === 0) continue;
+    const allowedEffects = [...effs].sort();
+    modules.push({
+      id: modId,
+      path: rel,
+      allowed_effects: allowedEffects,
+      imports: [],
+      types,
+      functions
+    });
+  }
+
+  // Parse Gradle deps if present
+  const deps = [];
+  const appGradle = join(srcDir, 'app', 'build.gradle.kts');
+  if (existsSync(appGradle)) {
+    const gTxt = readFileSync(appGradle, 'utf8');
+    const seenDeps = new Set();
+    for (const dm of gTxt.matchAll(/\b(?:implementation|testImplementation|api)\s*\(\s*"([^":]+:[^":]+):([^"]+)"\s*\)/g)) {
+      if (seenDeps.has(dm[1])) continue;
+      seenDeps.add(dm[1]);
+      deps.push({ name: dm[1], tag: dm[2], caps: [] });
+    }
+  }
+
+  const spec = canonicalizeSpec({
+    schema_version: 1,
+    project: {
+      name: projectName,
+      version: '0.1.0',
+      language: 'kotlin',
+      approval_mode: 'manual',
+      doc: `Read-only architectural map imported from Kotlin/Android project ${srcDir}`
+    },
+    dependencies: deps,
+    modules
+  });
+
+  mkdirSync(outDir, { recursive: true });
+  const specPath = join(outDir, 'spec.json');
+  writeFileSync(specPath, stringifyCanonical(spec), 'utf8');
+  const layout = computeAutoLayout(spec);
+  const layoutPath = saveLayout(specPath, layout);
+  const pureModules = modules.filter((m) => m.allowed_effects.length === 0).map((m) => m.id);
+
+  return {
+    ok: true,
+    project: projectName,
+    language: 'kotlin',
+    src_dir: srcDir,
+    scope: scopeRel,
+    out_dir: outDir,
+    spec_path: specPath,
+    layout_path: layoutPath,
+    module_count: modules.length,
+    pure_module_count: pureModules.length,
+    effectful_module_count: modules.length - pureModules.length,
+    function_count: modules.reduce((acc, m) => acc + m.functions.length, 0),
+    pure_modules: pureModules.sort(),
+    effectful_modules: modules.filter((m) => m.allowed_effects.length > 0).map((m) => ({ id: m.id, effects: m.allowed_effects }))
+  };
 }
 
 function parseGoMod(srcDir) {
@@ -564,8 +716,9 @@ export function importProject(srcDirArg, options = {}) {
   const language = options.language ?? detectLanguage(srcDir);
   if (language === 'rust') return importRustProject(srcDir, options);
   if (language === 'blood') return importBloodProject(srcDir, options);
+  if (language === 'kotlin') return importKotlinProject(srcDir, options);
   if (language !== 'go') {
-    throw new Error(`Unsupported import language "${language}". Expected one of: blood, go, rust.`);
+    throw new Error(`Unsupported import language "${language}". Expected one of: blood, go, rust, kotlin.`);
   }
 
   const scopeRel = options.scope ?? (existsSync(join(srcDir, 'internal')) ? 'internal' : '.');

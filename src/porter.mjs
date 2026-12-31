@@ -4,14 +4,16 @@ import { canonicalizeSpec, stringifyCanonical, qualifiedFnId } from './canonical
 import { generateCode, readFunctionBody } from './codegen.mjs';
 import { goFilePathFor } from './codegen_go.mjs';
 import { rustFilePathFor } from './codegen_rust.mjs';
+import { kotlinFilePathFor } from './codegen_kotlin.mjs';
 import { buildSlice } from './slicer.mjs';
 
-const VALID_LANGUAGES = new Set(['blood', 'go', 'rust']);
+const VALID_LANGUAGES = new Set(['blood', 'go', 'rust', 'kotlin']);
 
 function targetFilePathFor(spec, mod) {
   const lang = spec.project?.language ?? 'blood';
   if (lang === 'go') return goFilePathFor(mod);
   if (lang === 'rust') return rustFilePathFor(mod);
+  if (lang === 'kotlin') return kotlinFilePathFor(mod, spec);
   return mod.path;
 }
 
